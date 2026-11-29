@@ -324,3 +324,57 @@ func TestGallery(t *testing.T) {
 		t.Errorf("stickers: %+v", st)
 	}
 }
+
+func TestMemories(t *testing.T) {
+	db := newTestDB(t)
+	mustExec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustExec(`INSERT INTO attachments (id, filename, kind, rel_path, mime_type) VALUES (1, 'IMG-1.jpg', 'image', 'IMG-1.jpg', 'image/jpeg')`)
+	add := func(seq int, at, sender, typ, body string, att any) {
+		t.Helper()
+		mustExec(`INSERT INTO messages (seq, sent_at, sender, type, body, attachment_id) VALUES (?, ?, ?, ?, ?, ?)`,
+			seq, at, sender, typ, body, att)
+	}
+	// 29 Nov 2024 and 2025 in WITA (+08:00). Message 1 is still 28 Nov in WITA.
+	add(1, "2024-11-28T15:59:00Z", "A", "text", "kemarin malam banget", nil)
+	add(2, "2024-11-28T16:00:00Z", "A", "text", "selamat pagi sayang", nil) // 29 Nov 00:00 WITA
+	add(3, "2024-11-29T04:00:00Z", "B", "image", "", 1)
+	add(4, "2025-11-29T01:00:00Z", "B", "text", "setahun kemudian nih", nil)
+	add(5, "2025-11-29T02:00:00Z", "A", "text", "ok", nil) // too short for a highlight
+	h := New(db, nil, nil).Handler()
+
+	got := get[struct{ Memories []Memory }](t, h, "/api/memories?date=2026-11-29&offset=480", http.StatusOK).Memories
+	if len(got) != 2 {
+		t.Fatalf("got %d memories: %+v", len(got), got)
+	}
+	y1, y2 := got[0], got[1]
+	if y1.Day != "2025-11-29" || y1.YearsAgo != 1 || y1.Count != 2 || y1.FirstSeq != 4 || len(y1.Highlights) != 1 {
+		t.Errorf("1 year ago: %+v", y1)
+	}
+	if y2.Day != "2024-11-29" || y2.YearsAgo != 2 || y2.Count != 2 || y2.Counts["A"] != 1 || y2.FirstSeq != 2 ||
+		len(y2.Media) != 1 || y2.Media[0].Seq != 3 {
+		t.Errorf("2 years ago: %+v", y2)
+	}
+
+	day := get[Memory](t, h, "/api/memories/day?day=2024-11-28&offset=480", http.StatusOK)
+	if day.Count != 1 || day.FirstSeq != 1 {
+		t.Errorf("28 Nov: %+v", day)
+	}
+	// In UTC message 2 falls on 28 Nov too.
+	if day := get[Memory](t, h, "/api/memories/day?day=2024-11-28", http.StatusOK); day.Count != 2 {
+		t.Errorf("28 Nov UTC: count %d, want 2", day.Count)
+	}
+	rnd := get[Memory](t, h, "/api/memories/day?random=1&offset=480", http.StatusOK)
+	if rnd.Count == 0 {
+		t.Errorf("random day has no messages: %+v", rnd)
+	}
+	get[map[string]string](t, h, "/api/memories?date=29-11", http.StatusBadRequest)
+
+	if s := spread([]int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 3); len(s) != 3 || s[0] != 1 || s[1] != 4 || s[2] != 7 {
+		t.Errorf("spread = %v", s)
+	}
+}

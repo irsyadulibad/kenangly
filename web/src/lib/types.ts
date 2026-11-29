@@ -151,3 +151,14 @@ export interface StickerUse {
   lastSeq: number
   sender: string | null
 }
+
+/** One calendar day of the chat; mirrors api/internal/server/memories.go. */
+export interface Memory {
+  day: string
+  yearsAgo?: number
+  count: number
+  counts: Record<string, number>
+  firstSeq: number
+  highlights: Message[]
+  media: Message[]
+}

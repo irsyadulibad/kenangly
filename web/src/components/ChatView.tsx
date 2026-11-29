@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso'
 import { api } from '../lib/api'
-import { useTimeZone } from '../lib/timezone'
+import { nowIso } from '../lib/format'
+import { offsetMinutes, useTimeZone } from '../lib/timezone'
 import { groupRows, isVisual, rowHas, rowLast } from '../lib/rows'
 import type { Message } from '../lib/types'
 import { Lightbox } from './gallery/Lightbox'
@@ -14,6 +15,8 @@ import { SettingsMenu } from './SettingsMenu'
 const PAGE = 150
 const HIGHLIGHT_MS = 2500
 const NOTICE_MS = 4000
+const MEMORY_KEY = 'personal-chat:memory-dismissed'
+
 /** Virtuoso index of the first row in a fresh window; older pages count down from it. */
 const BASE_INDEX = 1_000_000
 
@@ -28,6 +31,7 @@ interface Props {
   firstAt: string | null
   lastAt: string | null
   onOpenStats: () => void
+  onOpenMemories: () => void
   /** A message to jump to, requested from outside (a new object each time). */
   jump: { seq: number } | null
 }
@@ -60,7 +64,7 @@ interface ChatWindow {
   base: number
 }
 
-export function ChatView({ me, participants, onChangeMe, names, nameOf, onChangeName, total, firstAt, lastAt, onOpenStats, jump }: Props) {
+export function ChatView({ me, participants, onChangeMe, names, nameOf, onChangeName, total, firstAt, lastAt, onOpenStats, onOpenMemories, jump }: Props) {
   const [win, setWin] = useState<ChatWindow | null>(null)
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [loadingNewer, setLoadingNewer] = useState(false)
@@ -75,7 +79,23 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
   const [floatingAt, setFloatingAt] = useState<string | null>(null)
   const [scrolling, setScrolling] = useState(false)
   const virtuoso = useRef<VirtuosoHandle>(null)
-  const { fmt } = useTimeZone()
+  const { fmt, choice } = useTimeZone()
+  const [now] = useState(nowIso)
+  const today = fmt.dayKey(now)
+  // "1 year ago today" banner; dismissed per day.
+  const [memory, setMemory] = useState<{ years: number; count: number } | null>(null)
+  const [memoryHidden, setMemoryHidden] = useState(() => localStorage.getItem(MEMORY_KEY) === today)
+
+  useEffect(() => {
+    let live = true
+    api
+      .memories(today, offsetMinutes(choice))
+      .then((ms) => live && setMemory(ms[0] ? { years: ms[0].yearsAgo ?? 1, count: ms[0].count } : null))
+      .catch(() => live && setMemory(null))
+    return () => {
+      live = false
+    }
+  }, [today, choice])
 
   /** Replaces the window with the newest page, or one around target. */
   const open = useCallback((target: number | null, { align = 'center' as ChatWindow['align'], highlight = true } = {}) => {
@@ -243,6 +263,29 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
           />
         </div>
       </header>
+
+      {memory && !memoryHidden && (
+        <div className="memory-banner">
+          <button type="button" className="memory-banner__open" onClick={onOpenMemories}>
+            <Icon name="sparkle" size={18} />
+            <span>
+              <strong>{memory.years} tahun lalu hari ini</strong> · {memory.count.toLocaleString('id-ID')} pesan
+            </span>
+            <span className="memory-banner__cta">Lihat ›</span>
+          </button>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Tutup kenangan hari ini"
+            onClick={() => {
+              localStorage.setItem(MEMORY_KEY, today)
+              setMemoryHidden(true)
+            }}
+          >
+            <Icon name="close" size={18} />
+          </button>
+        </div>
+      )}
 
       <div className="chat-body">
         {floatingAt && (

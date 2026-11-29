@@ -30,11 +30,12 @@ interface Props {
   nameOf: (original: string) => string
   onClose: () => void
   onOpenGallery: () => void
+  onOpenMemories: () => void
   /** Another page sits on top; it handles Escape. */
   covered: boolean
 }
 
-export function StatsPage({ participants, me, nameOf, onClose, onOpenGallery, covered }: Props) {
+export function StatsPage({ participants, me, nameOf, onClose, onOpenGallery, onOpenMemories, covered }: Props) {
   const { choice } = useTimeZone()
   const offset = offsetMinutes(choice)
   const [stats, setStats] = useState<Stats | null>(null)
@@ -86,6 +87,14 @@ export function StatsPage({ participants, me, nameOf, onClose, onOpenGallery, co
           <Overview s={stats} />
 
           <MediaCard s={stats} onOpen={onOpenGallery} />
+
+          <button type="button" className="stats-card media-card" onClick={onOpenMemories}>
+            <span className="media-card__head">
+              <span className="media-card__title">Kenangan</span>
+              <span className="media-card__more">Buka ›</span>
+            </span>
+            <span className="media-card__counts">Hari ini di tahun-tahun lalu, kenangan acak, dan hari pertama chat</span>
+          </button>
 
           <Card title="Siapa yang paling banyak chat">
             <ShareBar people={orderBy(stats.people, participants)} total={stats.total} nameOf={nameOf} />

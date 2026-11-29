@@ -2113,3 +2113,273 @@ a.file-row__name:hover {
   align-self: flex-start;
   margin-top: 0.55rem;
 }
+
+/* ---------- memories ---------- */
+
+.memory-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.35rem 0.35rem 0.35rem 0.75rem;
+  background: color-mix(in srgb, var(--accent) 12%, var(--header));
+  border-bottom: 1px solid var(--header-border);
+  z-index: 1;
+}
+
+.memory-banner__open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+  padding: 0.3rem 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.memory-banner__open > svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.memory-banner__open > span:first-of-type {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.memory-banner__cta {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.memories__section {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.memories__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 0.25rem 0;
+}
+
+.memories__row h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.memories__date {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+/* The native picker sits invisibly over the label so tapping it opens. */
+.memories__date input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.memories__empty {
+  margin: 0;
+  padding: 0.25rem 0.25rem 0.5rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.memories__roll,
+.memories__reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--header-border);
+  border-radius: 999px;
+  background: var(--header);
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.memories__reset {
+  justify-self: start;
+}
+
+.memories__roll:disabled {
+  opacity: 0.6;
+}
+
+.memory {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.memory__head {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.memory__title {
+  font-size: 1.15rem;
+  font-weight: 650;
+}
+
+.memory__sub,
+.memory__counts {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.memory__counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.9rem;
+  margin-top: 0.15rem;
+}
+
+.memory__counts span {
+  display: inline-flex;
+  align-items: center;
+}
+
+.memory__media {
+  display: flex;
+  gap: 3px;
+  margin: 0 -1rem;
+  padding: 0 1rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.memory__thumb {
+  position: relative;
+  flex: 0 0 auto;
+  width: 104px;
+  height: 104px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--placeholder);
+  cursor: pointer;
+}
+
+.memory__thumb :is(img, video) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.memory__play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: auto;
+  padding-left: 2px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.45);
+  color: #fff;
+}
+
+.memory__lines {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0.6rem;
+  border-radius: 10px;
+  list-style: none;
+  background-color: var(--bg);
+  background-image: radial-gradient(var(--bg-dot) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.memory__lines li {
+  display: flex;
+}
+
+.memory__lines li.is-out {
+  justify-content: flex-end;
+}
+
+.memory__lines button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0 0.5rem;
+  max-width: 85%;
+  padding: 0.3rem 0.5rem 0.35rem 0.6rem;
+  border: 0;
+  border-radius: 10px;
+  background: var(--in);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.memory__lines .is-out button {
+  background: var(--out);
+}
+
+.memory__lines strong {
+  flex-basis: 100%;
+  color: #e5427a;
+  font-size: 0.75rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  .memory__lines strong {
+    color: #ff7aa6;
+  }
+}
+
+.memory__lines time {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.65rem;
+}
+
+.memory__lines .is-out time {
+  color: var(--out-meta);
+}
+
+.memory__open {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}

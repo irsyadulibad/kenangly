@@ -3,6 +3,9 @@
 
 export const parseSentAt = (s: string) => new Date(s)
 
+/** Current instant as RFC 3339; for useState(nowIso) so renders stay pure. */
+export const nowIso = () => new Date().toISOString()
+
 /** Minutes between two sentAt values (timezone independent). */
 export function minutesBetween(a: string, b: string): number {
   return Math.abs(parseSentAt(b).getTime() - parseSentAt(a).getTime()) / 60_000

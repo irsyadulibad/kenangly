@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ChatView } from './components/ChatView'
 import { GalleryPage } from './components/gallery/GalleryPage'
+import { MemoriesPage } from './components/memories/MemoriesPage'
 import { StatsPage } from './components/stats/StatsPage'
 import { TimeZoneProvider } from './components/TimeZoneProvider'
 import { api } from './lib/api'
@@ -20,9 +21,9 @@ function loadNames(): Record<string, string> {
 }
 
 // Overlays above the chat, each with its own URL so the phone's back button works.
-type Route = 'chat' | 'stats' | 'media'
-const routeOf = (): Route =>
-  location.pathname === '/stats' ? 'stats' : location.pathname === '/gallery' ? 'media' : 'chat'
+type Route = 'chat' | 'stats' | 'media' | 'memories'
+const paths: Record<string, Route> = { '/stats': 'stats', '/gallery': 'media', '/memories': 'memories' }
+const routeOf = (): Route => paths[location.pathname] ?? 'chat'
 
 /** Default POV (right-hand bubbles). Override with VITE_ME in web/.env.local. */
 const DEFAULT_ME = import.meta.env.VITE_ME ?? 'Irsyad'
@@ -67,6 +68,8 @@ function App() {
   const closeStats = useCallback(() => goBack('/'), [goBack])
   const openGallery = useCallback(() => navigate('/gallery'), [navigate])
   const closeGallery = useCallback(() => goBack('/stats'), [goBack])
+  const openMemories = useCallback(() => navigate('/memories'), [navigate])
+  const closeMemories = useCallback(() => goBack('/'), [goBack])
 
   // A new history entry, so back returns to the gallery the item came from.
   // replace: take over the current entry (the photo viewer's) instead.
@@ -123,20 +126,32 @@ function App() {
         firstAt={health.firstAt}
         lastAt={health.lastAt}
         onOpenStats={openStats}
+        onOpenMemories={openMemories}
         jump={jump}
       />
       {/* Overlays stay stacked so each keeps its scroll position on the way back. */}
-      {route !== 'chat' && (
+      {(route === 'stats' || route === 'media') && (
         <StatsPage
           participants={health.participants}
           me={me}
           nameOf={nameOf}
           onClose={closeStats}
           onOpenGallery={openGallery}
+          onOpenMemories={openMemories}
           covered={route === 'media'}
         />
       )}
       {route === 'media' && <GalleryPage me={me} nameOf={nameOf} onClose={closeGallery} onShowInChat={showInChat} />}
+      {route === 'memories' && (
+        <MemoriesPage
+          participants={health.participants}
+          me={me}
+          nameOf={nameOf}
+          firstAt={health.firstAt}
+          onClose={closeMemories}
+          onShowInChat={showInChat}
+        />
+      )}
     </TimeZoneProvider>
   )
 }

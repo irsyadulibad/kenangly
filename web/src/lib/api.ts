@@ -1,4 +1,4 @@
-import type { GalleryKind, GalleryPage, Health, MessagePage, SearchPage, SeekResult, Stats, StickerUse } from './types'
+import type { GalleryKind, GalleryPage, Health, Memory, MessagePage, SearchPage, SeekResult, Stats, StickerUse } from './types'
 
 async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(path, { signal })
@@ -39,6 +39,14 @@ export const api = {
   },
 
   stickers: () => get<{ stickers: StickerUse[] }>('/api/stickers').then((r) => r.stickers),
+
+  /** This date ("YYYY-MM-DD") in every earlier year that has messages. */
+  memories: (date: string, offset: number) =>
+    get<{ memories: Memory[] }>(`/api/memories?date=${date}&offset=${offset}`).then((r) => r.memories),
+
+  /** One day, or a random day with messages when day is omitted. */
+  memoryDay: (day: string | null, offset: number) =>
+    get<Memory>(`/api/memories/day?${day ? `day=${day}` : 'random=1'}&offset=${offset}`),
 
   mediaUrl: (attachmentId: number) => `/media/${attachmentId}`,
 }
