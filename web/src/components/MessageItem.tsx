@@ -1,4 +1,4 @@
-import { memo } from 'react'
+import { memo, useRef, type MouseEvent, type PointerEvent } from 'react'
 import { api } from '../lib/api'
 import { isJumboEmoji, minutesBetween, type Formatters } from '../lib/format'
 import { useTimeZone } from '../lib/timezone'
@@ -20,6 +20,75 @@ interface Props {
   /** Photos/videos shown as one album; m is the first of them. */
   album?: Message[]
   onOpenMedia?: OpenMedia
+  /** Shown with a star next to the time. */
+  starred?: boolean
+  /** Its action menu is open; the bubble is tinted. */
+  menuOpen?: boolean
+  /** Opens the action menu (long-press, right-click or the hover chevron). */
+  onMenu?: MenuOpener
+  /** Outside the chat list (starred page): no day separator. */
+  standalone?: boolean
+}
+
+/** anchor: the bubble, the chevron, or the pointer (zero-size rect) for a right-click. */
+export type MenuOpener = (m: Message, album: Message[] | undefined, anchor: DOMRect) => void
+
+const LONG_PRESS_MS = 450
+const MOVE_TOLERANCE = 10
+
+/**
+ * Long-press (touch) and right-click (mouse) open the menu. The click that
+ * ends a long-press is swallowed so it doesn't also open a photo.
+ */
+function useMenuGestures(open: ((anchor: DOMRect) => void) | null) {
+  const timer = useRef(0)
+  const start = useRef<{ x: number; y: number } | null>(null)
+  const pointer = useRef('mouse')
+  const fired = useRef(false)
+
+  const cancel = () => {
+    clearTimeout(timer.current)
+    start.current = null
+  }
+  if (!open) return {}
+  return {
+    onPointerDown: (e: PointerEvent<HTMLElement>) => {
+      pointer.current = e.pointerType
+      fired.current = false
+      if (e.pointerType === 'mouse') return
+      start.current = { x: e.clientX, y: e.clientY }
+      const el = e.currentTarget
+      clearTimeout(timer.current)
+      timer.current = window.setTimeout(() => {
+        fired.current = true
+        start.current = null
+        navigator.vibrate?.(12)
+        open(el.getBoundingClientRect())
+      }, LONG_PRESS_MS)
+    },
+    onPointerMove: (e: PointerEvent<HTMLElement>) => {
+      const s = start.current
+      if (s && Math.hypot(e.clientX - s.x, e.clientY - s.y) > MOVE_TOLERANCE) cancel()
+    },
+    onPointerUp: cancel,
+    onPointerCancel: cancel,
+    onContextMenu: (e: MouseEvent<HTMLElement>) => {
+      e.preventDefault()
+      if (fired.current) return
+      cancel()
+      if (pointer.current === 'mouse') open(new DOMRect(e.clientX, e.clientY, 0, 0))
+      else {
+        fired.current = true
+        open(e.currentTarget.getBoundingClientRect())
+      }
+    },
+    onClickCapture: (e: MouseEvent<HTMLElement>) => {
+      if (!fired.current) return
+      fired.current = false
+      e.preventDefault()
+      e.stopPropagation()
+    },
+  }
 }
 
 function sameGroup(fmt: Formatters, a: Message | undefined, b: Message | undefined) {
@@ -43,9 +112,23 @@ const systemText: Record<string, (who: string) => string> = {
   meta_ai_notice: () => 'Info Meta AI di chat ini',
 }
 
-export const MessageItem = memo(function MessageItem({ m, prev, next, me, nameOf, highlight, album, onOpenMedia }: Props) {
+export const MessageItem = memo(function MessageItem({
+  m,
+  prev,
+  next,
+  me,
+  nameOf,
+  highlight,
+  album,
+  onOpenMedia,
+  starred,
+  menuOpen,
+  onMenu,
+  standalone,
+}: Props) {
   const { fmt } = useTimeZone()
-  const newDay = !prev || fmt.dayKey(prev.sentAt) !== fmt.dayKey(m.sentAt)
+  const gestures = useMenuGestures(onMenu && m.type !== 'system' ? (anchor) => onMenu(m, album, anchor) : null)
+  const newDay = !standalone && (!prev || fmt.dayKey(prev.sentAt) !== fmt.dayKey(m.sentAt))
   const separator = newDay && (
     <div className="day-separator">
       <span>{fmt.dayLabel(m.sentAt)}</span>
@@ -73,8 +156,14 @@ export const MessageItem = memo(function MessageItem({ m, prev, next, me, nameOf
   const side = mine ? 'out' : 'in'
   const rowClass = `row row--${side}${first ? ' row--first' : ''}${last ? ' row--last' : ''}${highlight ? ' row--highlight' : ''}`
 
+  const star = starred && (
+    <span className="meta__star" aria-label="Berbintang">
+      <Icon name="star" size={11} />
+    </span>
+  )
   const metaInner = (
     <>
+      {star}
       {m.isEdited && <span>diedit</span>}
       <time>{fmt.time(tail.sentAt)}</time>
     </>
@@ -99,9 +188,12 @@ export const MessageItem = memo(function MessageItem({ m, prev, next, me, nameOf
     return (
       <div className={rowClass}>
         {separator}
-        <div className="bare">
+        <div className={`bare${menuOpen ? ' is-menu' : ''}`} {...gestures}>
           {jumbo ? <span className="jumbo">{m.body}</span> : <img className="sticker" src={stickerSrc!} alt="Stiker" loading="lazy" />}
-          <span className="meta meta--chip">{fmt.time(m.sentAt)}</span>
+          <span className="meta meta--chip">
+            {star}
+            {fmt.time(m.sentAt)}
+          </span>
         </div>
       </div>
     )
@@ -186,8 +278,26 @@ export const MessageItem = memo(function MessageItem({ m, prev, next, me, nameOf
   return (
     <div className={rowClass}>
       {separator}
-      <div className={`bubble bubble--${side}${album ? ' bubble--album' : m.type !== 'text' ? ` bubble--${m.type}` : ''}`}>
+      <div
+        className={`bubble bubble--${side}${album ? ' bubble--album' : m.type !== 'text' ? ` bubble--${m.type}` : ''}${menuOpen ? ' is-menu' : ''}`}
+        {...gestures}
+      >
         {first && !mine && <span className="sender">{nameOf(m.sender!)}</span>}
+        {onMenu && (
+          <button
+            type="button"
+            className="bubble__menu"
+            aria-label="Menu pesan"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={(e) => {
+              e.stopPropagation()
+              onMenu(m, album, e.currentTarget.getBoundingClientRect())
+            }}
+          >
+            <Icon name="chevronDown" size={18} />
+          </button>
+        )}
         {content}
       </div>
     </div>

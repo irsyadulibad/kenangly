@@ -5,6 +5,7 @@ import { nowIso } from '../lib/format'
 import { offsetMinutes, useTimeZone } from '../lib/timezone'
 import { groupRows, isVisual, rowHas, rowLast } from '../lib/rows'
 import { isTyping, SEARCH_ARIA_KEYS, SEARCH_SHORTCUT } from '../lib/shortcuts'
+import { useStarred } from '../lib/starred'
 import type { Message } from '../lib/types'
 import { Lightbox } from './gallery/Lightbox'
 import { useViewer } from './gallery/useViewer'
@@ -13,6 +14,7 @@ import { Icon } from './Icon'
 import { MessageItem } from './MessageItem'
 import { SearchPanel } from './SearchPanel'
 import { SettingsMenu } from './SettingsMenu'
+import { useMessageMenu, type Notice } from './useMessageMenu'
 
 const PAGE = 150
 const HIGHLIGHT_MS = 2500
@@ -34,6 +36,7 @@ interface Props {
   lastAt: string | null
   onOpenStats: () => void
   onOpenMemories: () => void
+  onOpenStarred: () => void
   /** A message to jump to, requested from outside (a new object each time). */
   jump: { seq: number } | null
   /** Another page sits on top; keyboard shortcuts stay off. */
@@ -69,7 +72,7 @@ interface ChatWindow {
   base: number
 }
 
-export function ChatView({ me, participants, onChangeMe, names, nameOf, onChangeName, total, firstAt, lastAt, onOpenStats, onOpenMemories, jump, covered }: Props) {
+export function ChatView({ me, participants, onChangeMe, names, nameOf, onChangeName, total, firstAt, lastAt, onOpenStats, onOpenMemories, onOpenStarred, jump, covered }: Props) {
   const [win, setWin] = useState<ChatWindow | null>(null)
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [loadingNewer, setLoadingNewer] = useState(false)
@@ -82,7 +85,7 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
   const [pickedDay, setPickedDay] = useState('')
   const [pickerOpen, setPickerOpen] = useState(false)
   const [daily, setDaily] = useState<{ offset: number; counts: Record<string, number> } | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNotice] = useState<Notice | null>(null)
   // sentAt of the top visible message; its label follows the selected timezone.
   const [floatingAt, setFloatingAt] = useState<string | null>(null)
   const [scrolling, setScrolling] = useState(false)
@@ -142,6 +145,9 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
   const visual = useMemo(() => messages.filter(isVisual), [messages])
   const viewer = useViewer()
   const openMedia = viewer.show
+  const starred = useStarred()
+  const starredSeqs = useMemo(() => new Set(starred.map((e) => e.m.seq)), [starred])
+  const menu = useMessageMenu({ me, starred, notify: setNotice, onOpenStarred })
 
   const loadOlder = useCallback(() => {
     if (!win || loadingOlder || !win.hasOlder || win.messages.length === 0) return
@@ -219,10 +225,10 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
       .then((res) => {
         open(res.seq, { align: 'start', highlight: false })
         if (fmt.dayKey(res.sentAt) !== day) {
-          setNotice(`Tidak ada pesan pada ${fmt.dayLabel(fmt.startOfDay(day))}, ditampilkan hari terdekat setelahnya.`)
+          setNotice({ text: `Tidak ada pesan pada ${fmt.dayLabel(fmt.startOfDay(day))}, ditampilkan hari terdekat setelahnya.` })
         }
       })
-      .catch((e: Error) => setNotice(`Gagal membuka tanggal: ${e.message}`))
+      .catch((e: Error) => setNotice({ text: `Gagal membuka tanggal: ${e.message}` }))
   }
 
   const jumpToLatest = () => {
@@ -264,6 +270,9 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
             onClick={() => setSearchOpen(true)}
           >
             <Icon name="search" size={20} />
+          </button>
+          <button type="button" className="icon-button" aria-label="Pesan berbintang" title="Pesan berbintang" onClick={onOpenStarred}>
+            <Icon name="star" size={20} />
           </button>
           <span className="date-jump">
             <button
@@ -367,6 +376,9 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
                   nameOf={nameOf}
                   highlight={highlight != null && rowHas(r, highlight)}
                   onOpenMedia={openMedia}
+                  starred={r.album ? r.album.every((m) => starredSeqs.has(m.seq)) : starredSeqs.has(r.m.seq)}
+                  menuOpen={menu.openSeq === r.m.seq}
+                  onMenu={menu.open}
                 />
               )
             }}
@@ -388,7 +400,19 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
 
         {notice && (
           <div className="toast" role="status">
-            {notice}
+            {notice.text}
+            {notice.action && (
+              <button
+                type="button"
+                className="toast__action"
+                onClick={() => {
+                  notice.action!.run()
+                  setNotice(null)
+                }}
+              >
+                {notice.action.label}
+              </button>
+            )}
           </div>
         )}
 
@@ -401,6 +425,8 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
           <Icon name="arrowDown" size={20} />
         </button>
       </div>
+
+      {menu.element}
 
       {viewerIndex >= 0 && (
         <Lightbox

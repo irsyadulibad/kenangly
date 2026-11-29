@@ -5724,3 +5724,483 @@ label.memvideo__item {
     animation: none;
   }
 }
+
+/* ---------- starring & the message menu ---------- */
+
+.meta__star {
+  display: inline-flex;
+  align-self: center;
+  margin-right: -0.1rem;
+}
+
+/* Chevron in the bubble's corner on hover (mouse only); touch uses long-press. */
+.bubble__menu {
+  display: none;
+}
+
+/* A round button beside the bubble, so it never covers the time on short ones. */
+@media (hover: hover) and (pointer: fine) {
+  .bubble__menu {
+    position: absolute;
+    top: 0;
+    left: calc(100% + 6px);
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--pill);
+    box-shadow: var(--shadow);
+    color: var(--muted);
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.12s;
+  }
+
+  .bubble--out > .bubble__menu {
+    right: calc(100% + 6px);
+    left: auto;
+  }
+
+  .bubble__menu:hover {
+    color: var(--text);
+  }
+
+  .row:hover .bubble__menu,
+  .bubble__menu:focus-visible,
+  .bubble__menu[aria-expanded='true'] {
+    opacity: 1;
+  }
+}
+
+/* Long-press opens the menu, so the OS text-selection callout stays out of the way. */
+@media (pointer: coarse) {
+  .bubble,
+  .bare {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+
+.bubble.is-menu::after,
+.bare.is-menu::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  pointer-events: none;
+}
+
+.bare.is-menu::after {
+  inset: -2px -4px;
+  border-radius: 12px;
+}
+
+.msg-menu-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+}
+
+.msg-menu {
+  position: fixed;
+  top: 0;
+  left: 0;
+  min-width: 12.5rem;
+  padding: 0.35rem;
+  border-radius: 14px;
+  background: var(--header);
+  box-shadow:
+    0 12px 32px rgb(11 20 26 / 0.22),
+    0 2px 6px rgb(11 20 26 / 0.12);
+  animation: msg-menu-in 0.14s ease-out;
+}
+
+/* `scale`, not `transform`: the position is written into transform. */
+@keyframes msg-menu-in {
+  from {
+    opacity: 0;
+    scale: 0.94;
+  }
+}
+
+.msg-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  width: 100%;
+  padding: 0.65rem 0.8rem;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.92rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.msg-menu__item svg {
+  color: var(--muted);
+}
+
+.msg-menu__item:hover,
+.msg-menu__item:focus-visible {
+  background: var(--placeholder);
+  outline: none;
+}
+
+.toast__action {
+  margin: -0.25rem -0.35rem -0.25rem 0.75rem;
+  padding: 0.25rem 0.4rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: #5ee0bf;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.toast__action:hover,
+.toast__action:focus-visible {
+  background: rgb(255 255 255 / 0.1);
+  outline: none;
+}
+
+.toast--fixed {
+  position: fixed;
+  bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 0.5rem);
+  z-index: 20;
+}
+
+/* ---------- starred page ---------- */
+
+.starred__bar {
+  max-width: 44rem;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.55rem;
+}
+
+.starred__tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  padding: 0 0.25rem 0.15rem;
+}
+
+.starred__search {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  height: 2.5rem;
+  padding: 0 0.9rem;
+  border-radius: 999px;
+  background: var(--placeholder);
+  color: var(--muted);
+}
+
+.starred__search:focus-within {
+  outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.starred__search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  outline: none;
+}
+
+.starred__filters {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.starred__chips {
+  display: flex;
+  flex: 1;
+  gap: 0.4rem;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* Hints that the chips scroll when they don't fit. */
+  mask-image: linear-gradient(to left, transparent, #000 1.25rem);
+}
+
+.starred__chips .chip {
+  padding: 0.3rem 0.8rem;
+  font-size: 0.8rem;
+}
+
+.starred__sort {
+  position: relative;
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.starred__sort select {
+  appearance: none;
+  padding: 0.35rem 1.85rem 0.35rem 0.8rem;
+  border: 1px solid var(--header-border);
+  border-radius: 999px;
+  background: var(--header);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.starred__sort select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.starred__sort svg {
+  position: absolute;
+  top: 50%;
+  right: 0.55rem;
+  translate: 0 -50%;
+  pointer-events: none;
+}
+
+.starred__body {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 0.85rem 0.75rem max(1.5rem, env(safe-area-inset-bottom));
+}
+
+.starred__list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.starred__item {
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--header);
+  box-shadow: var(--shadow);
+  animation: starred-in 0.2s ease-out both;
+}
+
+@keyframes starred-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+.starred__head {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.65rem 0.5rem 0.5rem 0.85rem;
+}
+
+.starred__avatar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #ff9a8b, #ff6a88 55%, #ff99ac);
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.starred__avatar.is-me {
+  background: linear-gradient(135deg, #7db4f5, #3987e5 55%, #256abf);
+}
+
+.starred__who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.starred__who strong {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.starred__who small {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.starred__unstar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  margin-left: auto;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #f5b301;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    scale 0.1s;
+}
+
+.starred__unstar:hover,
+.starred__unstar:focus-visible {
+  background: var(--placeholder);
+  outline: none;
+}
+
+.starred__unstar:active {
+  scale: 0.88;
+}
+
+/* The message itself, on a strip of chat wallpaper. */
+.starred__msg {
+  margin: 0 0.6rem;
+  padding: 0.55rem 0;
+  border-radius: 12px;
+  background-color: var(--bg);
+  background-image: radial-gradient(var(--bg-dot) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.starred__msg .row {
+  padding: 0 0.75rem;
+}
+
+.starred__msg .row--first {
+  padding-top: 0;
+}
+
+.starred__msg .bubble {
+  max-width: min(88%, 34rem);
+}
+
+/* The header already names the sender. */
+.starred__msg .sender {
+  display: none;
+}
+
+.starred__msg .day-separator {
+  display: none;
+}
+
+.starred__goto {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.1rem;
+  width: 100%;
+  padding: 0.55rem 0.7rem 0.65rem;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.starred__goto:hover,
+.starred__goto:focus-visible {
+  background: var(--placeholder);
+  outline: none;
+}
+
+.starred__empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.7rem;
+  max-width: 24rem;
+  margin: 0 auto;
+  padding: 4.5rem 1.25rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+.starred__empty--small {
+  padding: 3rem 1rem;
+}
+
+.starred__empty-icon {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  margin-bottom: 0.3rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, #f5b301 16%, transparent);
+  color: #f5b301;
+  animation: starred-twinkle 3.2s ease-in-out infinite;
+}
+
+@keyframes starred-twinkle {
+  0%,
+  100% {
+    rotate: 0deg;
+    scale: 1;
+  }
+  50% {
+    rotate: -8deg;
+    scale: 1.06;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .starred__empty-icon,
+  .starred__item {
+    animation: none;
+  }
+}
+
+.starred__empty strong {
+  color: var(--text);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.starred__empty p {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.starred__empty b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.starred__empty small {
+  font-size: 0.75rem;
+}
+
+.starred__reset {
+  padding: 0.4rem 1rem;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}

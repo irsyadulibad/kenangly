@@ -5,6 +5,7 @@ import { MemoriesPage } from './components/memories/MemoriesPage'
 import { WrappedPage } from './components/wrapped/WrappedPage'
 import { MemoryVideoPage } from './components/memvideo/MemoryVideoPage'
 import { StatsPage } from './components/stats/StatsPage'
+import { StarredPage } from './components/starred/StarredPage'
 import { TimeZoneProvider } from './components/TimeZoneProvider'
 import { api } from './lib/api'
 import type { Health } from './lib/types'
@@ -23,8 +24,8 @@ function loadNames(): Record<string, string> {
 }
 
 // Overlays above the chat, each with its own URL so the phone's back button works.
-type Route = 'chat' | 'stats' | 'media' | 'memories' | 'wrapped' | 'video'
-const paths: Record<string, Route> = { '/stats': 'stats', '/gallery': 'media', '/memories': 'memories', '/wrapped': 'wrapped', '/memory-video': 'video' }
+type Route = 'chat' | 'stats' | 'media' | 'memories' | 'wrapped' | 'video' | 'starred'
+const paths: Record<string, Route> = { '/stats': 'stats', '/gallery': 'media', '/memories': 'memories', '/wrapped': 'wrapped', '/memory-video': 'video', '/starred': 'starred' }
 const routeOf = (): Route => paths[location.pathname] ?? 'chat'
 
 /** Default POV (right-hand bubbles). Override with VITE_ME in web/.env.local. */
@@ -76,6 +77,8 @@ function App() {
   const closeWrapped = useCallback(() => goBack('/stats'), [goBack])
   const openVideo = useCallback((day: string) => navigate(`/memory-video?day=${day}`), [navigate])
   const closeVideo = useCallback(() => goBack('/memories'), [goBack])
+  const openStarred = useCallback(() => navigate('/starred'), [navigate])
+  const closeStarred = useCallback(() => goBack('/'), [goBack])
 
   // A new history entry, so back returns to the gallery the item came from.
   // replace: take over the current entry (the photo viewer's) instead.
@@ -133,6 +136,7 @@ function App() {
         lastAt={health.lastAt}
         onOpenStats={openStats}
         onOpenMemories={openMemories}
+        onOpenStarred={openStarred}
         jump={jump}
         covered={route !== 'chat'}
       />
@@ -152,6 +156,9 @@ function App() {
       {route === 'media' && <GalleryPage me={me} nameOf={nameOf} onClose={closeGallery} onShowInChat={showInChat} />}
       {route === 'wrapped' && (
         <WrappedPage participants={health.participants} me={me} nameOf={nameOf} onClose={closeWrapped} />
+      )}
+      {route === 'starred' && (
+        <StarredPage me={me} participants={health.participants} nameOf={nameOf} onClose={closeStarred} onShowInChat={showInChat} />
       )}
       {route === 'video' && <MemoryVideoPage participants={health.participants} me={me} nameOf={nameOf} onClose={closeVideo} />}
       {route === 'memories' && (
