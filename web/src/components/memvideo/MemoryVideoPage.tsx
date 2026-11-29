@@ -365,7 +365,7 @@ export function MemoryVideoPage({ participants, me, nameOf, onClose }: Props) {
                 <strong>Tampilkan nama</strong>
                 <small>{showNames ? `${nameOf(me)} & ${nameOf(other)}` : 'Aku & Kamu'}</small>
               </div>
-              <input type="checkbox" className="memvideo__switch" checked={showNames} onChange={(e) => setShowNames(e.target.checked)} disabled={recording} />
+              <input type="checkbox" className="switch" checked={showNames} onChange={(e) => setShowNames(e.target.checked)} disabled={recording} />
             </label>
             <div className="memvideo__item">
               <div>

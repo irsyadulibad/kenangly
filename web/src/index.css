@@ -2430,46 +2430,91 @@ a.file-row__name:hover {
   font-weight: 700;
 }
 
+.wrapped {
+  --gutter: max(1rem, calc((100% - 56rem) / 2 + 1rem));
+  display: flex;
+  flex-direction: column;
+}
+
+.wrapped > * {
+  flex-shrink: 0;
+}
+
+.wrapped > .stats-page__bar {
+  width: 100%;
+}
+
 .wrapped__controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
+  width: 100%;
   max-width: 56rem;
   margin: 0 auto;
-  padding: 0.85rem 1rem 0.25rem;
+  padding: 1rem 1rem 0.25rem;
 }
 
-.wrapped__toggle {
-  display: flex;
-  gap: 0.4rem;
+.wrapped__format {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--placeholder);
+}
+
+.wrapped__format button {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  padding: 0.45rem 0.95rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.wrapped__format small {
+  font-size: 0.72rem;
+  font-weight: 500;
+  opacity: 0.75;
+}
+
+.wrapped__format button.is-active {
+  background: var(--header);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.18);
 }
 
 .wrapped__names {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  color: var(--muted);
-  font-size: 0.85rem;
+  gap: 0.6rem;
+  color: var(--text);
+  font-size: 0.875rem;
   cursor: pointer;
 }
 
-.wrapped__names input {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--accent);
-}
-
-/* Horizontal, snapping carousel of full-resolution canvases scaled down. */
+/* Full-bleed snapping carousel; the first slide lines up with the page column. */
 .wrapped__slides {
+  position: relative;
   display: flex;
   gap: 1rem;
-  padding: 0.75rem 1rem 0.5rem;
+  padding: 1rem var(--gutter) 0.25rem;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
-  scroll-padding: 1rem;
+  scroll-padding-inline: var(--gutter);
   scrollbar-width: none;
+}
+
+.wrapped__slides::-webkit-scrollbar {
+  display: none;
 }
 
 .wrapped__slide {
@@ -2479,11 +2524,11 @@ a.file-row__name:hover {
 }
 
 .wrapped__slides--story .wrapped__slide {
-  width: min(70vw, 300px);
+  width: min(72vw, 300px, calc((100dvh - 21rem) * 9 / 16));
 }
 
 .wrapped__slides--feed .wrapped__slide {
-  width: min(78vw, 360px);
+  width: min(82vw, 400px, calc((100dvh - 21rem) * 4 / 5));
 }
 
 .wrapped__slide canvas {
@@ -2491,30 +2536,130 @@ a.file-row__name:hover {
   width: 100%;
   height: auto;
   border-radius: 16px;
-  box-shadow: 0 10px 30px rgb(0 0 0 / 0.25);
   background: var(--placeholder);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.22);
+  cursor: pointer;
 }
 
 .wrapped__slide figcaption {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.35rem 0.1rem 0 0.25rem;
+  gap: 0.5rem;
+  padding: 0.5rem 0.1rem 0 0.2rem;
+}
+
+.wrapped__caption {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  min-width: 0;
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.wrapped__caption small {
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .wrapped__actions {
   display: flex;
+  gap: 0.25rem;
+}
+
+.wrapped__mini {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--placeholder);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.wrapped__mini:hover {
+  background: var(--grid);
+}
+
+.wrapped__pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem 0;
+}
+
+/* Arrows only for mouse users; touch swipes. */
+.wrapped__nav {
+  display: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--header-border);
+  border-radius: 50%;
+  background: var(--header);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.wrapped__nav:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.wrapped__nav--next svg {
+  transform: scaleX(-1);
+}
+
+@media (hover: hover) {
+  .wrapped__nav {
+    display: grid;
+  }
+}
+
+.wrapped__dots {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.wrapped__dots button {
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--grid);
+  cursor: pointer;
+  transition: width 0.2s, background 0.2s;
+}
+
+.wrapped__dots button.is-active {
+  width: 20px;
+  background: var(--accent);
+}
+
+/* Bulk actions stay in reach while the carousel is taller than the screen. */
+.wrapped__footer {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  padding: 0.85rem 1rem max(0.85rem, env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, var(--bg) 35%);
 }
 
 .wrapped__bulk {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 0.6rem;
   max-width: 56rem;
   margin: 0 auto;
-  padding: 0.5rem 1rem 0;
 }
 
 .wrapped__primary,
@@ -2548,11 +2693,10 @@ a.file-row__name:hover {
 }
 
 .wrapped__note {
-  max-width: 56rem;
-  margin: 0 auto;
-  padding: 0.75rem 1rem max(1.5rem, env(safe-area-inset-bottom));
+  margin: 0.6rem auto 0;
   color: var(--muted);
   font-size: 0.75rem;
+  text-align: center;
 }
 
 /* ---------- memory video ---------- */
@@ -2885,8 +3029,7 @@ label.memvideo__item {
   background: var(--placeholder);
 }
 
-/* iOS-style toggle built from a native checkbox. */
-.memvideo__switch {
+.switch {
   position: relative;
   flex-shrink: 0;
   width: 44px;
@@ -2899,7 +3042,7 @@ label.memvideo__item {
   transition: background 0.2s;
 }
 
-.memvideo__switch::after {
+.switch::after {
   content: '';
   position: absolute;
   top: 3px;
@@ -2912,15 +3055,15 @@ label.memvideo__item {
   transition: transform 0.2s;
 }
 
-.memvideo__switch:checked {
+.switch:checked {
   background: var(--accent);
 }
 
-.memvideo__switch:checked::after {
+.switch:checked::after {
   transform: translateX(18px);
 }
 
-.memvideo__switch:focus-visible {
+.switch:focus-visible {
   outline: 2px solid var(--link);
   outline-offset: 2px;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../lib/api'
 import { choiceLabel, offsetMinutes, useTimeZone } from '../../lib/timezone'
 import type { Stats } from '../../lib/types'
@@ -30,7 +30,9 @@ export function WrappedPage({ participants, me, nameOf, onClose }: Props) {
   const [showNames, setShowNames] = useState(true)
   const [fontsReady, setFontsReady] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [active, setActive] = useState(0)
   const canvases = useRef(new Map<string, HTMLCanvasElement>())
+  const track = useRef<HTMLDivElement>(null)
   const shareable = useMemo(() => canShareFiles(), [])
 
   useEffect(() => {
@@ -44,11 +46,35 @@ export function WrappedPage({ participants, me, nameOf, onClose }: Props) {
       .catch((e: Error) => setError(e.message))
   }, [offset])
 
+  const goTo = useCallback((i: number) => {
+    const el = track.current?.children[Math.max(0, Math.min(SLIDES.length - 1, i))] as HTMLElement | undefined
+    el?.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' })
+  }, [])
+
+  // The slide whose left edge is nearest the snap line; the last one once scrolled to the end.
+  const onScroll = () => {
+    const t = track.current
+    if (!t) return
+    if (t.scrollLeft >= t.scrollWidth - t.clientWidth - 2) return setActive(SLIDES.length - 1)
+    const pad = (t.children[0] as HTMLElement).offsetLeft // = the snap padding
+    let best = 0
+    let dist = Infinity
+    Array.from(t.children).forEach((el, i) => {
+      const d = Math.abs((el as HTMLElement).offsetLeft - pad - t.scrollLeft)
+      if (d < dist) [best, dist] = [i, d]
+    })
+    setActive(best)
+  }
+
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+      else if (e.key === 'ArrowRight') goTo(active + 1)
+      else if (e.key === 'ArrowLeft') goTo(active - 1)
+    }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [onClose, goTo, active])
 
   const data = useMemo<WrappedData | null>(() => {
     if (!stats || stats.total === 0) return null
@@ -142,16 +168,17 @@ export function WrappedPage({ participants, me, nameOf, onClose }: Props) {
       </header>
 
       <div className="wrapped__controls">
-        <div className="wrapped__toggle" role="group" aria-label="Ukuran">
+        <div className="wrapped__format" role="radiogroup" aria-label="Ukuran">
           {(['story', 'feed'] as const).map((f) => (
-            <button key={f} type="button" className="chip" aria-pressed={format === f} onClick={() => setFormat(f)}>
-              {f === 'story' ? 'Story 9:16' : 'Feed 4:5'}
+            <button key={f} type="button" role="radio" aria-checked={format === f} className={format === f ? 'is-active' : ''} onClick={() => setFormat(f)}>
+              {f === 'story' ? 'Story' : 'Feed'}
+              <small>{f === 'story' ? '9:16' : '4:5'}</small>
             </button>
           ))}
         </div>
         <label className="wrapped__names">
-          <input type="checkbox" checked={showNames} onChange={(e) => setShowNames(e.target.checked)} />
           Tampilkan nama
+          <input type="checkbox" className="switch" checked={showNames} onChange={(e) => setShowNames(e.target.checked)} />
         </label>
       </div>
 
@@ -160,46 +187,68 @@ export function WrappedPage({ participants, me, nameOf, onClose }: Props) {
 
       {data && (
         <>
-          <div className={`wrapped__slides wrapped__slides--${format}`}>
-            {SLIDES.map((s) => (
-              <figure key={s.id} className="wrapped__slide">
-                <canvas
-                  ref={(el) => {
-                    if (el) canvases.current.set(s.id, el)
-                    else canvases.current.delete(s.id)
-                  }}
-                  aria-label={s.label}
-                />
-                <figcaption>
-                  <span>{s.label}</span>
-                  <span className="wrapped__actions">
-                    <button type="button" className="icon-button" aria-label={`Unduh ${s.label}`} onClick={() => download(s)}>
-                      <Icon name="download" size={18} />
-                    </button>
-                    {shareable && (
-                      <button type="button" className="icon-button" aria-label={`Bagikan ${s.label}`} onClick={() => share([s])} disabled={busy}>
-                        <Icon name="share" size={18} />
+                      <div ref={track} className={`wrapped__slides wrapped__slides--${format}`} onScroll={onScroll}>
+              {SLIDES.map((s, i) => (
+                <figure key={s.id} className={`wrapped__slide${i === active ? ' is-active' : ''}`}>
+                  <canvas
+                    ref={(el) => {
+                      if (el) canvases.current.set(s.id, el)
+                      else canvases.current.delete(s.id)
+                    }}
+                    aria-label={s.label}
+                    onClick={() => goTo(i)}
+                  />
+                  <figcaption>
+                    <span className="wrapped__caption">
+                      <small>
+                        {i + 1}/{SLIDES.length}
+                      </small>
+                      {s.label}
+                    </span>
+                    <span className="wrapped__actions">
+                      <button type="button" className="wrapped__mini" aria-label={`Unduh ${s.label}`} title="Unduh" onClick={() => download(s)}>
+                        <Icon name="download" size={17} />
                       </button>
-                    )}
-                  </span>
-                </figcaption>
-              </figure>
-            ))}
+                      {shareable && (
+                        <button type="button" className="wrapped__mini" aria-label={`Bagikan ${s.label}`} title="Bagikan" onClick={() => share([s])} disabled={busy}>
+                          <Icon name="share" size={17} />
+                        </button>
+                      )}
+                    </span>
+                  </figcaption>
+                </figure>
+              ))}
           </div>
 
-          <div className="wrapped__bulk">
-            {shareable && (
-              <button type="button" className="wrapped__primary" onClick={() => share(SLIDES)} disabled={busy}>
-                <Icon name="share" size={18} />
-                Bagikan semua
-              </button>
-            )}
-            <button type="button" className={shareable ? 'wrapped__secondary' : 'wrapped__primary'} onClick={downloadAll} disabled={busy}>
-              <Icon name="download" size={18} />
-              Unduh semua ({SLIDES.length})
+          <div className="wrapped__pager">
+            <button type="button" className="wrapped__nav" aria-label="Sebelumnya" onClick={() => goTo(active - 1)} disabled={active === 0}>
+              <Icon name="arrowLeft" size={18} />
+            </button>
+            <div className="wrapped__dots" role="tablist" aria-label="Slide">
+              {SLIDES.map((s, i) => (
+                <button key={s.id} type="button" role="tab" aria-selected={i === active} aria-label={s.label} className={i === active ? 'is-active' : ''} onClick={() => goTo(i)} />
+              ))}
+            </div>
+            <button type="button" className="wrapped__nav wrapped__nav--next" aria-label="Berikutnya" onClick={() => goTo(active + 1)} disabled={active === SLIDES.length - 1}>
+              <Icon name="arrowLeft" size={18} />
             </button>
           </div>
-          <p className="wrapped__note">Gambar dibuat di perangkatmu; tidak ada yang diunggah ke mana pun.</p>
+
+          <footer className="wrapped__footer">
+            <div className="wrapped__bulk">
+              {shareable && (
+                <button type="button" className="wrapped__primary" onClick={() => share(SLIDES)} disabled={busy}>
+                  <Icon name="share" size={18} />
+                  Bagikan semua
+                </button>
+              )}
+              <button type="button" className={shareable ? 'wrapped__secondary' : 'wrapped__primary'} onClick={downloadAll} disabled={busy}>
+                <Icon name="download" size={18} />
+                Unduh semua ({SLIDES.length})
+              </button>
+            </div>
+            <p className="wrapped__note">Gambar dibuat di perangkatmu; tidak ada yang diunggah ke mana pun.</p>
+          </footer>
         </>
       )}
     </div>
