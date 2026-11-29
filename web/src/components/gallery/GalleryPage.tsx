@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api } from '../../lib/api'
-import { formatBytes } from '../../lib/format'
+import { clock, formatBytes } from '../../lib/format'
 import { useTimeZone } from '../../lib/timezone'
 import type { Message, StickerUse } from '../../lib/types'
 import { Icon } from '../Icon'
@@ -12,10 +12,10 @@ import { usePaged } from './usePaged'
 import { useViewer } from './useViewer'
 
 const TABS = [
-  { key: 'visual', label: 'Foto & video' },
-  { key: 'stickers', label: 'Stiker' },
-  { key: 'voice', label: 'Voice note' },
-  { key: 'document', label: 'Dokumen' },
+  { key: 'visual', label: 'Foto & video', short: 'Foto', icon: 'image' },
+  { key: 'stickers', label: 'Stiker', short: 'Stiker', icon: 'sticker' },
+  { key: 'voice', label: 'Voice note', short: 'Suara', icon: 'mic' },
+  { key: 'document', label: 'Dokumen', short: 'Dokumen', icon: 'file' },
 ] as const
 type Tab = (typeof TABS)[number]['key']
 
@@ -50,17 +50,34 @@ export function GalleryPage({ me, nameOf, onClose, onShowInChat }: Props) {
     return () => document.removeEventListener('keydown', onKey)
   }, [onClose, viewing])
 
+  // Summary line under the title, set by the active tab ("1.572 foto & video").
+  const [summary, setSummary] = useState<ReactNode>('Memuat…')
+  const page = useRef<HTMLDivElement>(null)
+  const bar = useRef<HTMLElement>(null)
+
+  // Month headings stick right under the header, whose height depends on wrapping.
+  useEffect(() => {
+    const el = bar.current
+    if (!el) return
+    const ro = new ResizeObserver(() => page.current?.style.setProperty('--bar-h', `${el.offsetHeight}px`))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
   const who = (sender: string | null) => (sender === me ? 'Kamu' : sender ? nameOf(sender) : '')
-  const props = { who, onShowInChat }
+  const props = { who, onShowInChat, onSummary: setSummary }
 
   return (
-    <div className="stats-page gallery">
-      <header className="stats-page__bar gallery__bar">
+    <div className="stats-page gallery" ref={page}>
+      <header className="stats-page__bar gallery__bar" ref={bar}>
         <div className="gallery__title">
           <button type="button" className="icon-button" aria-label="Kembali" onClick={onClose}>
             <Icon name="arrowLeft" size={22} />
           </button>
-          <strong>Media</strong>
+          <span className="chat-header__text">
+            <strong>Media</strong>
+            <small aria-live="polite">{summary}</small>
+          </span>
         </div>
         <div className="gallery__tabs" role="tablist">
           {TABS.map((t) => (
@@ -68,12 +85,18 @@ export function GalleryPage({ me, nameOf, onClose, onShowInChat }: Props) {
               key={t.key}
               type="button"
               role="tab"
-              className="chip"
+              className={`gallery__tab${tab === t.key ? ' is-active' : ''}`}
               aria-selected={tab === t.key}
-              aria-pressed={tab === t.key}
-              onClick={() => changeTab(t.key)}
+              onClick={() => {
+                if (tab === t.key) return page.current?.scrollTo({ top: 0, behavior: 'smooth' })
+                setSummary('Memuat…')
+                changeTab(t.key)
+                page.current?.scrollTo({ top: 0 })
+              }}
             >
-              {t.label}
+              <Icon name={t.icon} size={18} />
+              <span className="gallery__tab-long">{t.label}</span>
+              <span className="gallery__tab-short">{t.short}</span>
             </button>
           ))}
         </div>
@@ -92,12 +115,50 @@ export function GalleryPage({ me, nameOf, onClose, onShowInChat }: Props) {
 interface ListProps {
   who: (sender: string | null) => string
   onShowInChat: (seq: number, replace?: boolean) => void
+  onSummary: (text: ReactNode) => void
 }
 
-function Status({ total, noun, loading, error }: { total: number | null; noun: string; loading: boolean; error: string | null }) {
+/** Reports the tab's count to the header; shows errors and empty states inline. */
+function Status({
+  total,
+  noun,
+  error,
+  icon,
+  onSummary,
+}: {
+  total: number | null
+  noun: string
+  error: string | null
+  icon: 'image' | 'mic' | 'file' | 'sticker'
+  onSummary: (t: ReactNode) => void
+}) {
+  useEffect(() => {
+    onSummary(error ? 'Gagal memuat' : total == null ? 'Memuat…' : `${num(total)} ${noun}`)
+  }, [total, noun, error, onSummary])
   if (error) return <p className="gallery__status">Gagal memuat: {error}</p>
-  if (total == null) return <p className="gallery__status">{loading ? 'Memuat…' : ''}</p>
-  return <p className="gallery__status">{total ? `${num(total)} ${noun}` : `Belum ada ${noun}`}</p>
+  if (total !== 0) return null
+  return (
+    <div className="gallery__empty">
+      <span>
+        <Icon name={icon} size={26} />
+      </span>
+      <strong>Belum ada {noun}</strong>
+    </div>
+  )
+}
+
+/** count is null while the month may continue on a page not loaded yet. */
+function MonthHead({ month: key, count, noun }: { month: string; count: number | null; noun: string }) {
+  return (
+    <h3 className="gallery__month">
+      <span>{month(key)}</span>
+      {count != null && (
+        <small>
+          {num(count)} {noun}
+        </small>
+      )}
+    </h3>
+  )
 }
 
 /** Splits newest-first items into month sections in the viewer's timezone. */
@@ -114,12 +175,14 @@ function useByMonth(items: Message[]) {
 
 function VisualGrid({
   onShowInChat,
+  onSummary,
   me,
   nameOf,
   onViewing,
 }: ListProps & { me: string; nameOf: (n: string) => string; onViewing: (v: boolean) => void }) {
   const { items, total, hasMore, loading, error, loadMore } = usePaged('visual')
   const { open, setOpen, show, close } = useViewer()
+  const { fmt } = useTimeZone()
   const groups = useByMonth(items)
   useEffect(() => onViewing(open != null), [open, onViewing])
 
@@ -131,18 +194,19 @@ function VisualGrid({
 
   return (
     <>
-      <Status total={total} noun="foto & video" loading={loading} error={error} />
-      {groups.map((g) => (
-        <section key={g.month}>
-          <h3 className="gallery__month">{month(g.month)}</h3>
+      <Status total={total} noun="foto & video" error={error} icon="image" onSummary={onSummary} />
+      {groups.map((g, gi) => (
+        <section key={g.month} className="gallery__section">
+          <MonthHead month={g.month} count={hasMore && gi === groups.length - 1 ? null : g.items.length} noun="item" />
           <div className="media-grid">
             {g.items.map(({ m, i }) => (
-              <Tile key={m.seq} m={m} onClick={() => show(i)} />
+              <Tile key={m.seq} m={m} label={fmt.dayLabel(m.sentAt)} onClick={() => show(i)} />
             ))}
           </div>
         </section>
       ))}
       {hasMore && <Sentinel onVisible={loadMore} label={loading ? 'Memuat…' : ''} />}
+      {!hasMore && items.length > 0 && <p className="gallery__end">Sampai di awal percakapan</p>}
       {open != null && (
         <Lightbox
           items={items}
@@ -160,30 +224,53 @@ function VisualGrid({
   )
 }
 
-function Tile({ m, onClick }: { m: Message; onClick: () => void }) {
+/** Image that fades in once decoded instead of popping in. */
+function FadeImg({ src, alt = '' }: { src: string; alt?: string }) {
+  const [loaded, setLoaded] = useState(false)
+  return (
+    <img
+      ref={(el) => {
+        // Cached images can finish before React attaches onLoad.
+        if (el?.complete && el.naturalWidth && !loaded) setLoaded(true)
+      }}
+      src={src}
+      alt={alt}
+      loading="lazy"
+      decoding="async"
+      className={loaded ? 'is-loaded' : ''}
+      onLoad={() => setLoaded(true)}
+    />
+  )
+}
+
+function Tile({ m, label, onClick }: { m: Message; label: string; onClick: () => void }) {
   const a = m.attachment
   const src = a?.available ? api.mediaUrl(a.id) : null
   const video = m.type === 'video'
   return (
-    <button type="button" className="media-tile" onClick={onClick} aria-label={video ? 'Video' : 'Foto'}>
+    <button type="button" className="media-tile" onClick={onClick} aria-label={`${video ? 'Video' : 'Foto'} · ${label}`} title={label}>
       {!src ? (
-        <Icon name={video ? 'video' : 'image'} size={24} />
+        <span className="media-tile__missing">
+          <Icon name={video ? 'video' : 'image'} size={22} />
+          <small>Tidak ada</small>
+        </span>
       ) : video ? (
         // #t= makes browsers paint a frame instead of a black box.
         <video src={`${src}#t=0.1`} preload="metadata" muted playsInline tabIndex={-1} />
       ) : (
-        <img src={src} alt="" loading="lazy" decoding="async" />
+        <FadeImg src={src} />
       )}
       {video && (
         <span className="media-tile__badge">
-          <Icon name="video" size={14} />
+          <Icon name="play" size={12} />
+          {a?.duration ? clock(a.duration) : null}
         </span>
       )}
     </button>
   )
 }
 
-function StickerGrid({ who, onShowInChat }: ListProps) {
+function StickerGrid({ who, onShowInChat, onSummary }: ListProps) {
   const [stickers, setStickers] = useState<StickerUse[] | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -195,15 +282,13 @@ function StickerGrid({ who, onShowInChat }: ListProps) {
   }, [])
 
   const sent = stickers?.reduce((s, x) => s + x.count, 0) ?? 0
+  useEffect(() => {
+    onSummary(error ? 'Gagal memuat' : stickers ? `${num(stickers.length)} stiker · dikirim ${num(sent)} kali` : 'Memuat…')
+  }, [stickers, sent, error, onSummary])
   return (
     <>
-      <p className="gallery__status">
-        {error
-          ? `Gagal memuat: ${error}`
-          : stickers
-            ? `${num(stickers.length)} stiker berbeda, dikirim ${num(sent)} kali · paling sering dipakai dulu`
-            : 'Memuat…'}
-      </p>
+      {error && <p className="gallery__status">Gagal memuat: {error}</p>}
+      {stickers && stickers.length > 0 && <p className="gallery__hint">Paling sering dipakai dulu · ketuk untuk membuka di chat</p>}
       <div className="sticker-grid">
         {stickers?.map((s) => {
           const img = s.attachment.available && s.attachment.mimeType?.startsWith('image/')
@@ -232,16 +317,16 @@ function StickerGrid({ who, onShowInChat }: ListProps) {
   )
 }
 
-function VoiceList({ who, onShowInChat }: ListProps) {
+function VoiceList({ who, onShowInChat, onSummary }: ListProps) {
   const { items, total, hasMore, loading, error, loadMore } = usePaged('voice')
   const { fmt } = useTimeZone()
   const groups = useByMonth(items)
   return (
     <>
-      <Status total={total} noun="voice note & audio" loading={loading} error={error} />
-      {groups.map((g) => (
-        <section key={g.month}>
-          <h3 className="gallery__month">{month(g.month)}</h3>
+      <Status total={total} noun="voice note & audio" error={error} icon="mic" onSummary={onSummary} />
+      {groups.map((g, gi) => (
+        <section key={g.month} className="gallery__section">
+          <MonthHead month={g.month} count={hasMore && gi === groups.length - 1 ? null : g.items.length} noun="pesan suara" />
           <ul className="file-list">
             {g.items.map(({ m }) => (
               <li key={m.seq} className="file-row">
@@ -269,13 +354,13 @@ function VoiceList({ who, onShowInChat }: ListProps) {
   )
 }
 
-function DocumentList({ who, onShowInChat }: ListProps) {
+function DocumentList({ who, onShowInChat, onSummary }: ListProps) {
   const { items, total, hasMore, loading, error, loadMore } = usePaged('document')
   const { fmt } = useTimeZone()
   return (
     <>
-      <Status total={total} noun="dokumen & kontak" loading={loading} error={error} />
-      <ul className="file-list">
+      <Status total={total} noun="dokumen & kontak" error={error} icon="file" onSummary={onSummary} />
+      <ul className="file-list file-list--docs">
         {items.map((m) => {
           const a = m.attachment
           const contact = m.type === 'contact'
@@ -285,8 +370,8 @@ function DocumentList({ who, onShowInChat }: ListProps) {
             .join(' · ')
           return (
             <li key={m.seq} className="file-row">
-              <span className="file-row__icon">
-                <Icon name={contact ? 'user' : 'file'} size={20} />
+              <span className={`file-row__icon file-row__icon--doc${contact ? ' is-contact' : ''}`}>
+                {contact ? <Icon name="user" size={20} /> : <b>{extOf(a?.filename, a?.mimeType).slice(0, 4) || 'FILE'}</b>}
               </span>
               <div className="file-row__main">
                 {a?.available ? (
