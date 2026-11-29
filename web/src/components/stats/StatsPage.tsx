@@ -87,30 +87,34 @@ export function StatsPage({ participants, me, nameOf, onClose, onOpenGallery, on
         <main className={`stats${stale ? ' is-stale' : ''}`}>
           <Overview s={stats} />
 
-          <button type="button" className="stats-card wrapped-cta" onClick={onOpenWrapped}>
-            <span className="wrapped-cta__text">
-              <strong>Wrapped</strong>
-              <small>Jadikan statistik ini gambar estetik untuk story & feed</small>
-            </span>
-            <span className="wrapped-cta__btn">
-              <Icon name="share" size={16} />
-              Buat
-            </span>
-          </button>
+          <div className="stats__shortcuts">
+            <button type="button" className="shortcut shortcut--wrapped" onClick={onOpenWrapped}>
+              <span className="shortcut__icon">
+                <Icon name="sparkle" size={20} />
+              </span>
+              <span className="shortcut__text">
+                <strong>Wrapped</strong>
+                <small>Gambar estetik untuk story & feed</small>
+              </span>
+              <span className="shortcut__chev" aria-hidden="true">›</span>
+            </button>
+            <button type="button" className="shortcut" onClick={onOpenMemories}>
+              <span className="shortcut__icon">
+                <Icon name="calendar" size={20} />
+              </span>
+              <span className="shortcut__text">
+                <strong>Kenangan</strong>
+                <small>Hari ini di tahun-tahun lalu</small>
+              </span>
+              <span className="shortcut__chev" aria-hidden="true">›</span>
+            </button>
+          </div>
 
           <MediaCard s={stats} onOpen={onOpenGallery} />
 
-          <button type="button" className="stats-card media-card" onClick={onOpenMemories}>
-            <span className="media-card__head">
-              <span className="media-card__title">Kenangan</span>
-              <span className="media-card__more">Buka ›</span>
-            </span>
-            <span className="media-card__counts">Hari ini di tahun-tahun lalu, kenangan acak, dan hari pertama chat</span>
-          </button>
-
-          <Card title="Siapa yang paling banyak chat">
+          <Card title="Siapa yang paling banyak chat" sub={leader(stats.people, nameOf)}>
             <ShareBar people={orderBy(stats.people, participants)} total={stats.total} nameOf={nameOf} />
-            <PeopleTable people={orderBy(stats.people, participants)} me={me} nameOf={nameOf} />
+            <Versus people={orderBy(stats.people, participants)} me={me} nameOf={nameOf} />
           </Card>
 
           <Card title="Pesan per bulan">
@@ -121,22 +125,17 @@ export function StatsPage({ participants, me, nameOf, onClose, onOpenGallery, on
             <Heatmap data={stats.heatmap} zone={zone} />
           </Card>
 
-          <Card title="Jenis pesan">
-            <TypeBars types={stats.types} />
-          </Card>
-
-          {stats.topEmoji.length > 0 && (
-            <Card title="Emoji favorit">
-              <ol className="emoji-list">
-                {stats.topEmoji.map((e, i) => (
-                  <li key={e.key} title={`#${i + 1}`}>
-                    <span className="emoji-list__glyph">{e.key}</span>
-                    <span className="emoji-list__count">{num(e.count)}</span>
-                  </li>
-                ))}
-              </ol>
+          <div className="stats__pair">
+            <Card title="Jenis pesan" sub={`${stats.types.length} jenis`}>
+              <TypeBars types={stats.types} />
             </Card>
-          )}
+
+            {stats.topEmoji.length > 0 && (
+              <Card title="Emoji favorit" sub={`${stats.topEmoji[0].key} dipakai ${num(stats.topEmoji[0].count)} kali`}>
+                <EmojiPodium emoji={stats.topEmoji} />
+              </Card>
+            )}
+          </div>
         </main>
       )}
     </div>
@@ -193,13 +192,23 @@ function orderBy(people: PersonStats[], order: string[]): PersonStats[] {
   return order.map((n) => people.find((p) => p.name === n)).filter((p): p is PersonStats => !!p)
 }
 
-function Card({ title, children }: { title: string; children: ReactNode }) {
+function Card({ title, sub, children }: { title: string; sub?: ReactNode; children: ReactNode }) {
   return (
     <section className="stats-card">
-      <h2>{title}</h2>
+      <header className="stats-card__head">
+        <h2>{title}</h2>
+        {sub && <p>{sub}</p>}
+      </header>
       {children}
     </section>
   )
+}
+
+function leader(people: PersonStats[], nameOf: (n: string) => string) {
+  const [a, b] = [...people].sort((x, y) => y.messages - x.messages)
+  if (!b || !b.messages) return undefined
+  const more = Math.round((a.messages / b.messages - 1) * 100)
+  return more < 1 ? 'Seimbang banget' : `${nameOf(a.name)} kirim ${more}% lebih banyak pesan`
 }
 
 function Tile({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
@@ -214,28 +223,30 @@ function Tile({ label, value, sub }: { label: string; value: ReactNode; sub?: Re
 
 function Overview({ s }: { s: Stats }) {
   const range = (r: { from: string; to: string }) => `${day(r.from)} – ${day(r.to)}`
+  const everyDay = s.activeDays === s.days
   return (
     <section className="stats-card stats-overview">
       <div className="hero">
+        <span className="hero__kicker">Total pesan</span>
         <span className="hero__value">{num(s.total)}</span>
         <span className="hero__label">
-          pesan sejak {day(s.firstDay)} sampai {day(s.lastDay)}
+          {day(s.firstDay)} – {day(s.lastDay)} · {num(s.days)} hari
         </span>
       </div>
       <div className="tiles">
         <Tile
           label="Hari chatting"
           value={num(s.activeDays)}
-          sub={s.activeDays === s.days ? 'Setiap hari, tanpa absen' : `dari ${num(s.days)} hari (${pct(s.activeDays, s.days)}%)`}
+          sub={everyDay ? 'Setiap hari, tanpa absen' : `dari ${num(s.days)} hari (${pct(s.activeDays, s.days)}%)`}
         />
-        <Tile label="Rata-rata per hari" value={num(Math.round(s.total / s.activeDays))} sub="pesan di hari aktif" />
-        <Tile label="Streak terpanjang" value={`${num(s.longestStreak.days)} hari`} sub={range(s.longestStreak)} />
+        <Tile label="Rata-rata" value={num(Math.round(s.total / s.activeDays))} sub="pesan per hari aktif" />
         <Tile
-          label="Jeda terlama"
-          value={`${num(s.longestGap.days)} hari`}
-          sub={s.longestGap.days ? range(s.longestGap) : 'Belum pernah sehari pun tanpa chat'}
+          label="Streak terpanjang"
+          value={`${num(s.longestStreak.days)} hari`}
+          sub={s.longestGap.days ? range(s.longestStreak) : 'Belum pernah putus sehari pun'}
         />
-        <Tile label="Hari paling ramai" value={`${num(s.busiestDay.count)} pesan`} sub={longDay(s.busiestDay.day)} />
+        <Tile label="Hari paling ramai" value={num(s.busiestDay.count)} sub={`pesan · ${longDay(s.busiestDay.day)}`} />
+        {s.longestGap.days > 0 && <Tile label="Jeda terlama" value={`${num(s.longestGap.days)} hari`} sub={range(s.longestGap)} />}
       </div>
     </section>
   )
@@ -264,70 +275,124 @@ function ShareBar({ people, total, nameOf }: { people: PersonStats[]; total: num
   )
 }
 
-function PeopleTable({ people, me, nameOf }: { people: PersonStats[]; me: string; nameOf: (n: string) => string }) {
-  const rows: [string, (p: PersonStats) => string, string?][] = [
-    ['Kata', (p) => num(p.words)],
-    ['Kata per pesan', (p) => (p.messages ? (p.words / p.messages).toLocaleString('id-ID', { maximumFractionDigits: 1 }) : '–')],
-    ['Stiker', (p) => num(p.stickers)],
-    ['Voice note', (p) => num(p.voice)],
-    ['Foto & video', (p) => num(p.media)],
-    ['Pesan dihapus', (p) => num(p.deleted)],
-    ['Memulai obrolan', (p) => num(p.starts), 'Pesan pertama setelah minimal 6 jam tanpa chat'],
-    [
-      'Median waktu balas',
-      (p) => (p.replyMedianSec == null ? '–' : duration(p.replyMedianSec)),
-      'Ekspor WhatsApp hanya mencatat sampai menit',
-    ],
-    ['Dibalas ≤ 5 menit', (p) => (p.replyFastPct == null ? '–' : `${p.replyFastPct}%`)],
-  ]
+type Row = { label: string; hint?: string; value: (p: PersonStats) => number | null; show?: (v: number) => string }
+
+const versusRows: Row[] = [
+  { label: 'Kata', value: (p) => p.words },
+  { label: 'Kata per pesan', value: (p) => (p.messages ? p.words / p.messages : null), show: (v) => v.toLocaleString('id-ID', { maximumFractionDigits: 1 }) },
+  { label: 'Memulai obrolan', hint: 'Pesan pertama setelah ≥ 6 jam sepi', value: (p) => p.starts },
+  { label: 'Dibalas ≤ 5 menit', value: (p) => p.replyFastPct, show: (v) => `${v}%` },
+  { label: 'Median waktu balas', hint: 'Ekspor hanya mencatat sampai menit', value: (p) => p.replyMedianSec, show: duration },
+  { label: 'Stiker', value: (p) => p.stickers },
+  { label: 'Voice note', value: (p) => p.voice },
+  { label: 'Foto & video', value: (p) => p.media },
+  { label: 'Pesan dihapus', value: (p) => p.deleted },
+]
+
+/** Head-to-head rows: both values with a split bar showing who has more. */
+function Versus({ people, me, nameOf }: { people: PersonStats[]; me: string; nameOf: (n: string) => string }) {
+  if (people.length !== 2) return null
+  const [a, b] = people
   return (
-    <table className="people-table">
-      <thead>
-        <tr>
-          <th />
-          {people.map((p, i) => (
-            <th key={p.name}>
-              <i className={`key series-${i + 1}`} />
-              {nameOf(p.name)}
-              {p.name === me && <small> (kamu)</small>}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map(([label, value, hint]) => (
-          <tr key={label}>
-            <th scope="row" title={hint}>
-              {label}
-              {hint && <small className="people-table__hint">{hint}</small>}
-            </th>
-            {people.map((p) => (
-              <td key={p.name}>{value(p)}</td>
-            ))}
-          </tr>
+    <div className="versus">
+      <div className="versus__names">
+        {people.map((p, i) => (
+          <span key={p.name}>
+            <i className={`key series-${i + 1}`} />
+            {nameOf(p.name)}
+            {p.name === me && <small> (kamu)</small>}
+          </span>
         ))}
-      </tbody>
-    </table>
+      </div>
+      <ul className="versus__rows">
+        {versusRows.map((r) => {
+          const va = r.value(a)
+          const vb = r.value(b)
+          const fmt = (v: number | null) => (v == null ? '–' : r.show ? r.show(v) : num(v))
+          const sum = (va ?? 0) + (vb ?? 0)
+          return (
+            <li key={r.label} className="versus__row">
+              <span className={`versus__value${va != null && vb != null && va > vb ? ' is-more' : ''}`}>{fmt(va)}</span>
+              <span className="versus__label">
+                {r.label}
+                {r.hint && <small>{r.hint}</small>}
+              </span>
+              <span className={`versus__value${va != null && vb != null && vb > va ? ' is-more' : ''}`}>{fmt(vb)}</span>
+              <span className="versus__bar" aria-hidden="true">
+                {sum > 0 ? (
+                  <>
+                    <span className="series-1" style={{ flexGrow: va ?? 0 }} />
+                    <span className="series-2" style={{ flexGrow: vb ?? 0 }} />
+                  </>
+                ) : (
+                  <span className="versus__empty" />
+                )}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
   )
 }
 
+const TYPES_SHOWN = 5
+
 function TypeBars({ types }: { types: Stats['types'] }) {
+  const [all, setAll] = useState(false)
   const max = Math.max(...types.map((t) => t.count))
   const total = types.reduce((s, t) => s + t.count, 0)
+  const shown = all ? types : types.slice(0, TYPES_SHOWN)
   return (
-    <ul className="type-bars">
-      {types.map((t) => (
-        <li key={t.key}>
-          <span className="type-bars__label">{typeLabels[t.key] ?? t.key}</span>
-          <span className="type-bars__track">
-            <span className="type-bars__bar series-1" style={{ width: `calc((100% - var(--value-room)) * ${t.count / max})` }} />
+    <>
+      <ul className="type-bars">
+        {shown.map((t) => (
+          <li key={t.key}>
+            <span className="type-bars__label">{typeLabels[t.key] ?? t.key}</span>
             <span className="type-bars__value">
               {num(t.count)}
-              <small> · {t.count / total < 0.01 ? '<1' : pct(t.count, total)}%</small>
+              <small>{t.count / total < 0.01 ? '<1' : pct(t.count, total)}%</small>
             </span>
-          </span>
-        </li>
-      ))}
-    </ul>
+            <span className="type-bars__track">
+              <span className="type-bars__bar series-1" style={{ width: `${(t.count / max) * 100}%` }} />
+            </span>
+          </li>
+        ))}
+      </ul>
+      {types.length > TYPES_SHOWN && (
+        <button type="button" className="stats-more" onClick={() => setAll(!all)} aria-expanded={all}>
+          {all ? 'Tampilkan lebih sedikit' : `Lihat semua (${types.length})`}
+        </button>
+      )}
+    </>
+  )
+}
+
+/** Top three large, the rest as compact chips. */
+function EmojiPodium({ emoji }: { emoji: Stats['topEmoji'] }) {
+  const top = emoji.slice(0, 3)
+  const rest = emoji.slice(3)
+  return (
+    <div className="emoji-podium">
+      <ol className="emoji-podium__top">
+        {top.map((e, i) => (
+          <li key={e.key}>
+            <span className="emoji-podium__rank">#{i + 1}</span>
+            <span className="emoji-podium__glyph">{e.key}</span>
+            <span className="emoji-podium__count">{num(e.count)}×</span>
+          </li>
+        ))}
+      </ol>
+      {rest.length > 0 && (
+        <ol className="emoji-podium__rest" start={4}>
+          {rest.map((e) => (
+            <li key={e.key}>
+              <span>{e.key}</span>
+              {num(e.count)}
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
   )
 }
