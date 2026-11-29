@@ -129,7 +129,18 @@ function Card({ icon, title, detail, href }: { icon: IconName; title: string; de
 }
 
 /** The type-specific part of a bubble (media, card, notice). Text/caption is rendered by the caller. */
-export function MessageMedia({ m, onOpen }: { m: Message; onOpen?: OpenMedia }): ReactNode {
+export function MessageMedia({
+  m,
+  onOpen,
+  sender,
+  mine = false,
+}: {
+  m: Message
+  onOpen?: OpenMedia
+  /** Display name of the sender, for the voice note avatar. */
+  sender?: string
+  mine?: boolean
+}): ReactNode {
   const a = m.attachment
   const src = a?.available ? api.mediaUrl(a.id) : null
 
@@ -147,7 +158,7 @@ export function MessageMedia({ m, onOpen }: { m: Message; onOpen?: OpenMedia }):
 
     case 'voice':
     case 'audio':
-      if (src) return <VoicePlayer src={src} duration={a?.duration ?? null} />
+      if (src) return <VoicePlayer src={src} duration={a?.duration ?? null} sender={sender} mine={mine} />
       return (
         <Placeholder
           icon="mic"

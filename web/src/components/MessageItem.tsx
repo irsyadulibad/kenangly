@@ -166,7 +166,7 @@ export const MessageItem = memo(function MessageItem({ m, prev, next, me, nameOf
       }
       content = (
         <>
-          <MessageMedia m={m} onOpen={onOpenMedia} />
+          <MessageMedia m={m} onOpen={onOpenMedia} sender={m.sender ? nameOf(m.sender) : undefined} mine={m.sender === me} />
           {m.body ? (
             <p className="text">
               <RichText text={m.body} />
