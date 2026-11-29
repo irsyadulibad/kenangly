@@ -1,0 +1,113 @@
+package parser
+
+import (
+	"strings"
+	"testing"
+)
+
+const sample = "\ufeff08/10/24, 21:17 - Alice: Halo\n" +
+	"08/10/24, 21:18 - Bob: baris satu\n" +
+	"baris dua\n" +
+	"08/10/24, 21:19 - Bob: \n" +
+	"08/10/24, 21:20 - Alice: IMG-20241008-WA0001.jpg (file attached)\n" +
+	"ini caption\n" +
+	"08/10/24, 21:21 - Bob: STK-20241008-WA0002.webp (file attached)\n" +
+	"08/10/24, 21:22 - Bob: PTT-20241008-WA0003.opus (file attached)\n" +
+	"08/10/24, 21:23 - Alice: Kontak Saya.vcf (file attached)\n" +
+	"08/10/24, 21:24 - Alice: DOC-20241008-WA0004. (file attached)\n" +
+	"08/10/24, 21:25 - Alice: You deleted this message\n" +
+	"08/10/24, 21:26 - Bob: This message was deleted\n" +
+	"08/10/24, 21:27 - Bob: <Media omitted>\n" +
+	"08/10/24, 21:28 - Alice: <Video note omitted>\n" +
+	"08/10/24, 21:29 - Alice: <View once voice message omitted>\n" +
+	"08/10/24, 21:30 - Bob: typo dikit <This message was edited>\n" +
+	"08/10/24, 21:31 - Alice: location: https://maps.google.com/?q=-8.25,115.05\n" +
+	"08/10/24, 21:32 - Alice: <3\n" +
+	"08/10/24, 21:33 - You blocked this person. Tap to unblock.\n" +
+	"08/10/24, 21:34 - You unblocked this person.\n" +
+	"08/10/24, 21:35 - You pinned a message\n" +
+	"08/10/24, 21:36 - Bob pinned a message\n" +
+	"08/10/24, 21:37 - Your security code with Bob changed. Tap to learn more.\n" +
+	"13/12/25, 09:05 - Bob: a\rb\n" +
+	"13/12/25, 09:06 - Bob: <Media omitted>\n" +
+	"caption media\n"
+
+func parseAll(t *testing.T, in string) []Message {
+	t.Helper()
+	var out []Message
+	err := Parse(strings.NewReader(in), Options{Exporter: "Alice"}, func(m Message) error {
+		out = append(out, m)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestParse(t *testing.T) {
+	msgs := parseAll(t, sample)
+
+	type want struct {
+		sender, typ, body, attach, event, actor string
+	}
+	cases := []want{
+		{"Alice", TypeText, "Halo", "", "", ""},
+		{"Bob", TypeText, "baris satu\nbaris dua", "", "", ""},
+		{"Bob", TypeUnknown, "", "", "", ""},
+		{"Alice", TypeImage, "ini caption", "IMG-20241008-WA0001.jpg", "", ""},
+		{"Bob", TypeSticker, "", "STK-20241008-WA0002.webp", "", ""},
+		{"Bob", TypeVoice, "", "PTT-20241008-WA0003.opus", "", ""},
+		{"Alice", TypeContact, "", "Kontak Saya.vcf", "", ""},
+		{"Alice", TypeDocument, "", "DOC-20241008-WA0004.", "", ""},
+		{"Alice", TypeDeleted, "", "", "", "Alice"},
+		{"Bob", TypeDeleted, "", "", "", "Bob"},
+		{"Bob", TypeMediaOmitted, "", "", "", ""},
+		{"Alice", TypeVideoNote, "", "", "", ""},
+		{"Alice", TypeVoice, "", "", "", ""},
+		{"Bob", TypeText, "typo dikit", "", "", ""},
+		{"Alice", TypeLocation, "location: https://maps.google.com/?q=-8.25,115.05", "", "", ""},
+		{"Alice", TypeText, "<3", "", "", ""},
+		{"", TypeSystem, "You blocked this person. Tap to unblock.", "", "blocked", "Alice"},
+		{"", TypeSystem, "You unblocked this person.", "", "unblocked", "Alice"},
+		{"", TypeSystem, "You pinned a message", "", "pinned", "Alice"},
+		{"", TypeSystem, "Bob pinned a message", "", "pinned", "Bob"},
+		{"", TypeSystem, "Your security code with Bob changed. Tap to learn more.", "", "security_code_changed", ""},
+		{"Bob", TypeText, "a\nb", "", "", ""},
+		{"Bob", TypeMediaOmitted, "caption media", "", "", ""},
+	}
+
+	if len(msgs) != len(cases) {
+		t.Fatalf("got %d messages, want %d", len(msgs), len(cases))
+	}
+	for i, c := range cases {
+		m := msgs[i]
+		attach := ""
+		if m.Attachment != nil {
+			attach = m.Attachment.Filename
+		}
+		got := want{m.Sender, m.Type, m.Body, attach, m.Event, m.Actor}
+		if got != c {
+			t.Errorf("msg %d:\n got  %+v\n want %+v", i+1, got, c)
+		}
+		if m.Seq != i+1 {
+			t.Errorf("msg %d: seq = %d", i+1, m.Seq)
+		}
+	}
+
+	if !msgs[13].IsEdited {
+		t.Error("edited flag not set")
+	}
+	if !msgs[12].IsViewOnce || !msgs[12].IsOmitted {
+		t.Error("view once flags not set")
+	}
+	if loc := msgs[14]; loc.Latitude == nil || *loc.Latitude != -8.25 || *loc.Longitude != 115.05 {
+		t.Error("location not parsed")
+	}
+	if got := msgs[21].SentAt.Format("2006-01-02 15:04"); got != "2025-12-13 09:05" {
+		t.Errorf("date parsed as %s", got)
+	}
+	if msgs[1].Raw != "08/10/24, 21:18 - Bob: baris satu\nbaris dua" {
+		t.Errorf("raw = %q", msgs[1].Raw)
+	}
+}

@@ -1,0 +1,8 @@
+# Private chat data — never commit
+chat-exported.txt
+data/*
+!data/.gitkeep
+!data/README.md
+
+# Build output
+bin/
