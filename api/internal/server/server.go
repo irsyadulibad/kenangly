@@ -31,6 +31,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/health", s.handleHealth)
 	mux.HandleFunc("GET /api/messages", s.handleMessages)
 	mux.HandleFunc("GET /api/search", s.handleSearch)
+	mux.HandleFunc("GET /api/seek", s.handleSeek)
 	mux.HandleFunc("GET /media/{id}", s.handleMedia)
 	if s.web != nil {
 		mux.Handle("/", spa(s.web))
@@ -39,8 +40,13 @@ func (s *Server) Handler() http.Handler {
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
-	var n int
-	if err := s.db.QueryRowContext(r.Context(), `SELECT count(*) FROM messages`).Scan(&n); err != nil {
+	var (
+		n               int
+		firstAt, lastAt *string
+	)
+	err := s.db.QueryRowContext(r.Context(), `SELECT count(*), min(sent_at), max(sent_at) FROM messages`).
+		Scan(&n, &firstAt, &lastAt)
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
@@ -54,6 +60,8 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		"messages":     n,
 		"media":        s.mediaRoot != nil,
 		"participants": participants,
+		"firstAt":      firstAt,
+		"lastAt":       lastAt,
 	})
 }
 

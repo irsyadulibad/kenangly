@@ -69,4 +69,12 @@ export interface Health {
   media: boolean
   /** Senders, most active first. */
   participants: string[]
+  /** sentAt of the first and last message; null when the chat is empty. */
+  firstAt: string | null
+  lastAt: string | null
+}
+
+export interface SeekResult {
+  seq: number
+  sentAt: string
 }

@@ -72,6 +72,8 @@ function App() {
         nameOf={nameOf}
         onChangeName={changeName}
         total={health.messages}
+        firstAt={health.firstAt}
+        lastAt={health.lastAt}
       />
     </TimeZoneProvider>
   )

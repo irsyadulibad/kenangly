@@ -158,3 +158,32 @@ func TestSearch(t *testing.T) {
 	}
 	get[map[string]string](t, h, "/api/search?q=+", http.StatusBadRequest)
 }
+
+func TestSeek(t *testing.T) {
+	// Messages 1..50 are one minute apart from 2025-01-01T00:01:00Z (i%60).
+	h := newTestServer(t, 50)
+	tests := []struct {
+		at   string
+		want int64
+	}{
+		{"2024-12-31T00:00:00Z", 1},       // before the start → first message
+		{"2025-01-01T00:10:00Z", 10},      // exact match
+		{"2025-01-01T08:10:30+08:00", 11}, // other offset, between messages
+		{"2026-01-01T00:00:00Z", 50},      // past the end → last message
+	}
+	for _, tt := range tests {
+		got := get[SeekResult](t, h, "/api/seek?at="+url.QueryEscape(tt.at), http.StatusOK)
+		if got.Seq != tt.want {
+			t.Errorf("seek %s: seq %d, want %d", tt.at, got.Seq, tt.want)
+		}
+	}
+	get[map[string]string](t, h, "/api/seek?at=2025-01-01", http.StatusBadRequest)
+}
+
+func TestHealth(t *testing.T) {
+	h := newTestServer(t, 3)
+	got := get[map[string]any](t, h, "/api/health", http.StatusOK)
+	if got["messages"] != float64(3) || got["firstAt"] != "2025-01-01T00:01:00Z" || got["lastAt"] != "2025-01-01T00:03:00Z" {
+		t.Errorf("health = %v", got)
+	}
+}

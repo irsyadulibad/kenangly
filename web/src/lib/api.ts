@@ -1,4 +1,4 @@
-import type { Health, MessagePage, SearchPage } from './types'
+import type { Health, MessagePage, SearchPage, SeekResult } from './types'
 
 async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(path, { signal })
@@ -25,6 +25,9 @@ export const api = {
     if (opts.before != null) q.set('before', String(opts.before))
     return get<SearchPage>(`/api/search?${q}`, opts.signal)
   },
+
+  /** First message at or after an instant (RFC 3339); the last one if past the end. */
+  seek: (at: string) => get<SeekResult>(`/api/seek?${new URLSearchParams({ at })}`),
 
   mediaUrl: (attachmentId: number) => `/media/${attachmentId}`,
 }

@@ -17,6 +17,8 @@ export interface Formatters {
   dayLabel: (sentAt: string) => string
   /** Compact date for lists: "21.17" today, "Kemarin", else "24/11/26" */
   listDate: (sentAt: string) => string
+  /** UTC instant (RFC 3339) of midnight starting a "YYYY-MM-DD" day. */
+  startOfDay: (dayKey: string) => string
 }
 
 /** timeZone undefined → the device's timezone. */
@@ -32,6 +34,22 @@ export function makeFormatters(timeZone: string | undefined): Formatters {
   })
 
   const shortFmt = new Intl.DateTimeFormat('id-ID', { timeZone, day: '2-digit', month: '2-digit', year: '2-digit' })
+
+  const partsFmt = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    second: 'numeric',
+  })
+  /** How far the timezone's wall clock is ahead of UTC at instant t (ms). */
+  const offsetAt = (t: number) => {
+    const p = Object.fromEntries(partsFmt.formatToParts(new Date(t)).map((x) => [x.type, Number(x.value)]))
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(t / 1000) * 1000
+  }
 
   const keyOf = (d: Date) => keyFmt.format(d)
   const dayKey = (sentAt: string) => keyOf(parseSentAt(sentAt))
@@ -58,6 +76,11 @@ export function makeFormatters(timeZone: string | undefined): Formatters {
       if (rel === 'today') return time(sentAt)
       if (rel === 'yesterday') return 'Kemarin'
       return shortFmt.format(parseSentAt(sentAt))
+    },
+    startOfDay: (key) => {
+      const [y, m, d] = key.split('-').map(Number)
+      const wall = Date.UTC(y, m - 1, d)
+      return new Date(wall - offsetAt(wall)).toISOString().replace('.000Z', 'Z')
     },
   }
 }

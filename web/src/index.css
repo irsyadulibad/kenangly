@@ -843,3 +843,48 @@ a.card:hover {
   color: var(--muted);
   cursor: default;
 }
+
+/* ---------- jump to date ---------- */
+
+.date-jump {
+  position: relative;
+  display: grid;
+}
+
+/* The native picker anchors to this input, so it sits under the button
+   instead of being display: none. */
+.date-jump input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.toast {
+  position: absolute;
+  left: 50%;
+  bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 54px);
+  z-index: 2;
+  width: max-content;
+  max-width: min(90%, 26rem);
+  padding: 0.55rem 0.9rem;
+  border-radius: 8px;
+  background: rgb(17 27 33 / 0.92);
+  color: #fff;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  text-align: center;
+  transform: translateX(-50%);
+  animation: toast-in 0.2s ease-out;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+}

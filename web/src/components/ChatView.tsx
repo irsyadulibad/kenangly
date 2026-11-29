@@ -10,6 +10,7 @@ import { SettingsMenu } from './SettingsMenu'
 
 const PAGE = 150
 const HIGHLIGHT_MS = 2500
+const NOTICE_MS = 4000
 
 interface Props {
   me: string
@@ -19,6 +20,8 @@ interface Props {
   nameOf: (original: string) => string
   onChangeName: (original: string, display: string) => void
   total: number
+  firstAt: string | null
+  lastAt: string | null
 }
 
 /** ?seq=N opens the chat at that message, so a position can be bookmarked. */
@@ -41,11 +44,13 @@ interface ChatWindow {
   hasNewer: boolean
   /** Message to open at; null → the end of the window. */
   target: number | null
+  /** Where the target lands: centred (search hits) or at the top (dates). */
+  align: 'center' | 'start'
   /** Bumped on every jump so Virtuoso remounts at the new position. */
   id: number
 }
 
-export function ChatView({ me, participants, onChangeMe, names, nameOf, onChangeName, total }: Props) {
+export function ChatView({ me, participants, onChangeMe, names, nameOf, onChangeName, total, firstAt, lastAt }: Props) {
   const [win, setWin] = useState<ChatWindow | null>(null)
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [loadingNewer, setLoadingNewer] = useState(false)
@@ -53,20 +58,23 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
   const [atBottom, setAtBottom] = useState(true)
   const [highlight, setHighlight] = useState<number | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
+  const [pickedDay, setPickedDay] = useState('')
+  const [notice, setNotice] = useState<string | null>(null)
+  const dateInput = useRef<HTMLInputElement>(null)
   // sentAt of the top visible message; its label follows the selected timezone.
   const [floatingAt, setFloatingAt] = useState<string | null>(null)
   const [scrolling, setScrolling] = useState(false)
   const virtuoso = useRef<VirtuosoHandle>(null)
   const { fmt } = useTimeZone()
 
-  /** Replaces the window with the newest page, or one centred on target. */
-  const open = useCallback((target: number | null) => {
+  /** Replaces the window with the newest page, or one around target. */
+  const open = useCallback((target: number | null, { align = 'center' as ChatWindow['align'], highlight = true } = {}) => {
     setUrlSeq(target)
     api
       .messages(target == null ? undefined : { around: target }, PAGE)
       .then((page) => {
-        setWin((prev) => ({ ...page, target, id: (prev?.id ?? 0) + 1 }))
-        setHighlight(target)
+        setWin((prev) => ({ ...page, target, align, id: (prev?.id ?? 0) + 1 }))
+        setHighlight(highlight ? target : null)
         setError(null)
       })
       .catch((e: Error) => setError(e.message))
@@ -79,6 +87,12 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
     const t = setTimeout(() => setHighlight(null), HIGHLIGHT_MS)
     return () => clearTimeout(t)
   }, [highlight])
+
+  useEffect(() => {
+    if (notice == null) return
+    const t = setTimeout(() => setNotice(null), NOTICE_MS)
+    return () => clearTimeout(t)
+  }, [notice])
 
   const messages = win?.messages ?? []
 
@@ -109,6 +123,35 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
   const jumpTo = (seq: number) => {
     setSearchOpen(false)
     open(seq)
+  }
+
+  const openDatePicker = () => {
+    const input = dateInput.current
+    if (!input) return
+    // Start the picker on the day being looked at.
+    const day = floatingAt ? fmt.dayKey(floatingAt) : ''
+    // Set the DOM value too: the picker opens before React re-renders.
+    input.value = day
+    setPickedDay(day)
+    try {
+      input.showPicker()
+    } catch {
+      input.focus()
+    }
+  }
+
+  const jumpToDay = (day: string) => {
+    setPickedDay(day)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return
+    api
+      .seek(fmt.startOfDay(day))
+      .then((res) => {
+        open(res.seq, { align: 'start', highlight: false })
+        if (fmt.dayKey(res.sentAt) !== day) {
+          setNotice(`Tidak ada pesan pada ${fmt.dayLabel(fmt.startOfDay(day))}, ditampilkan hari terdekat setelahnya.`)
+        }
+      })
+      .catch((e: Error) => setNotice(`Gagal membuka tanggal: ${e.message}`))
   }
 
   const jumpToLatest = () => {
@@ -147,6 +190,21 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
           >
             <Icon name="search" size={20} />
           </button>
+          <span className="date-jump">
+            <button type="button" className="icon-button" aria-label="Lompat ke tanggal" onClick={openDatePicker}>
+              <Icon name="calendar" size={20} />
+            </button>
+            <input
+              ref={dateInput}
+              type="date"
+              tabIndex={-1}
+              aria-hidden="true"
+              min={firstAt ? fmt.dayKey(firstAt) : undefined}
+              max={lastAt ? fmt.dayKey(lastAt) : undefined}
+              value={pickedDay}
+              onChange={(e) => jumpToDay(e.target.value)}
+            />
+          </span>
           <SettingsMenu
             me={me}
             participants={participants}
@@ -175,7 +233,7 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
             data={messages}
             firstItemIndex={firstItemIndex}
             initialTopMostItemIndex={
-              targetIndex >= 0 ? { index: targetIndex, align: 'center' } : messages.length - 1
+              targetIndex >= 0 ? { index: targetIndex, align: win.align } : messages.length - 1
             }
             computeItemKey={(_, m) => m.seq}
             startReached={loadOlder}
@@ -214,6 +272,12 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
                 ),
             }}
           />
+        )}
+
+        {notice && (
+          <div className="toast" role="status">
+            {notice}
+          </div>
         )}
 
         <button
