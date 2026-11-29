@@ -2515,6 +2515,22 @@ a.file-row__name:hover {
   scrollbar-width: none;
 }
 
+@media (hover: hover) {
+  .wrapped__slides {
+    cursor: grab;
+  }
+}
+
+.wrapped__slides.is-dragging {
+  cursor: grabbing;
+  scroll-snap-type: none;
+  user-select: none;
+}
+
+.wrapped__slides.is-dragging canvas {
+  cursor: grabbing;
+}
+
 .wrapped__slides::-webkit-scrollbar {
   display: none;
 }

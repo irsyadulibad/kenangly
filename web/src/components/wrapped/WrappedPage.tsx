@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { api } from '../../lib/api'
 import { choiceLabel, offsetMinutes, useTimeZone } from '../../lib/timezone'
 import type { Stats } from '../../lib/types'
@@ -46,35 +46,117 @@ export function WrappedPage({ participants, me, nameOf, onClose }: Props) {
       .catch((e: Error) => setError(e.message))
   }, [offset])
 
-  const goTo = useCallback((i: number) => {
-    const el = track.current?.children[Math.max(0, Math.min(SLIDES.length - 1, i))] as HTMLElement | undefined
-    el?.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' })
+  /** Scroll offset that puts each slide at the snap line, clamped to what the track can reach. */
+  const stops = useCallback(() => {
+    const t = track.current
+    if (!t) return []
+    const pad = (t.children[0] as HTMLElement).offsetLeft // = the snap padding
+    const max = t.scrollWidth - t.clientWidth
+    return Array.from(t.children, (el) => Math.min(Math.max(0, (el as HTMLElement).offsetLeft - pad), max))
   }, [])
 
-  // The slide whose left edge is nearest the snap line; the last one once scrolled to the end.
-  const onScroll = () => {
+  const goTo = useCallback(
+    (i: number) => {
+      const left = stops()[Math.max(0, Math.min(SLIDES.length - 1, i))]
+      if (left != null) track.current?.scrollTo({ left, behavior: 'smooth' })
+    },
+    [stops],
+  )
+
+  /** Next/previous reachable position; near the end several slides share one. */
+  const step = useCallback(
+    (dir: 1 | -1) => {
+      const t = track.current
+      if (!t) return
+      const cur = t.scrollLeft
+      const all = stops()
+      const left = dir > 0 ? all.find((p) => p > cur + 4) : all.findLast((p) => p < cur - 4)
+      if (left != null) t.scrollTo({ left, behavior: 'smooth' })
+    },
+    [stops],
+  )
+
+  const [edges, setEdges] = useState({ start: true, end: false })
+
+  // The slide nearest the snap line; the last one once scrolled to the end.
+  const onScroll = useCallback(() => {
     const t = track.current
     if (!t) return
-    if (t.scrollLeft >= t.scrollWidth - t.clientWidth - 2) return setActive(SLIDES.length - 1)
-    const pad = (t.children[0] as HTMLElement).offsetLeft // = the snap padding
+    const end = t.scrollLeft >= t.scrollWidth - t.clientWidth - 2
+    setEdges({ start: t.scrollLeft <= 2, end })
+    if (end) return setActive(SLIDES.length - 1)
     let best = 0
     let dist = Infinity
-    Array.from(t.children).forEach((el, i) => {
-      const d = Math.abs((el as HTMLElement).offsetLeft - pad - t.scrollLeft)
+    stops().forEach((p, i) => {
+      const d = Math.abs(p - t.scrollLeft)
       if (d < dist) [best, dist] = [i, d]
     })
     setActive(best)
+  }, [stops])
+
+  // Slide sizes change with the format (and the window).
+  useEffect(() => {
+    const t = track.current
+    if (!t) return
+    const ro = new ResizeObserver(onScroll)
+    ro.observe(t)
+    return () => ro.disconnect()
+  }, [onScroll, format, stats])
+
+  // Mouse drag to scroll (touch already swipes natively).
+  const drag = useRef<{ x: number; left: number; moved: boolean } | null>(null)
+  const suppressClick = useRef(false)
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const t = track.current
+    if (!t || e.pointerType !== 'mouse' || e.button !== 0) return
+    drag.current = { x: e.clientX, left: t.scrollLeft, moved: false }
+    const move = (ev: PointerEvent) => {
+      const d = drag.current
+      if (!d) return
+      const dx = ev.clientX - d.x
+      if (!d.moved && Math.abs(dx) > 5) {
+        d.moved = true
+        t.classList.add('is-dragging')
+      }
+      if (d.moved) t.scrollLeft = d.left - dx
+    }
+    const up = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      const d = drag.current
+      drag.current = null
+      if (!d?.moved) return
+      suppressClick.current = true
+      t.classList.remove('is-dragging')
+      // Settle on the next stop in the drag direction once it went past a small threshold.
+      const dx = ev.clientX - d.x
+      const all = stops()
+      const cur = t.scrollLeft
+      let left = all.reduce((a, p) => (Math.abs(p - cur) < Math.abs(a - cur) ? p : a), all[0])
+      if (Math.abs(dx) > 40 && Math.abs(left - d.left) < 4) {
+        left = (dx < 0 ? all.find((p) => p > d.left + 4) : all.findLast((p) => p < d.left - 4)) ?? left
+      }
+      t.scrollTo({ left, behavior: 'smooth' })
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+  const onClickCapture = (e: ReactMouseEvent) => {
+    if (!suppressClick.current) return
+    suppressClick.current = false
+    e.stopPropagation()
+    e.preventDefault()
   }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
-      else if (e.key === 'ArrowRight') goTo(active + 1)
-      else if (e.key === 'ArrowLeft') goTo(active - 1)
+      else if (e.key === 'ArrowRight') step(1)
+      else if (e.key === 'ArrowLeft') step(-1)
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [onClose, goTo, active])
+  }, [onClose, step])
 
   const data = useMemo<WrappedData | null>(() => {
     if (!stats || stats.total === 0) return null
@@ -187,7 +269,13 @@ export function WrappedPage({ participants, me, nameOf, onClose }: Props) {
 
       {data && (
         <>
-                      <div ref={track} className={`wrapped__slides wrapped__slides--${format}`} onScroll={onScroll}>
+          <div
+            ref={track}
+            className={`wrapped__slides wrapped__slides--${format}`}
+            onScroll={onScroll}
+            onPointerDown={onPointerDown}
+            onClickCapture={onClickCapture}
+          >
               {SLIDES.map((s, i) => (
                 <figure key={s.id} className={`wrapped__slide${i === active ? ' is-active' : ''}`}>
                   <canvas
@@ -221,7 +309,7 @@ export function WrappedPage({ participants, me, nameOf, onClose }: Props) {
           </div>
 
           <div className="wrapped__pager">
-            <button type="button" className="wrapped__nav" aria-label="Sebelumnya" onClick={() => goTo(active - 1)} disabled={active === 0}>
+            <button type="button" className="wrapped__nav" aria-label="Sebelumnya" onClick={() => step(-1)} disabled={edges.start}>
               <Icon name="arrowLeft" size={18} />
             </button>
             <div className="wrapped__dots" role="tablist" aria-label="Slide">
@@ -229,7 +317,7 @@ export function WrappedPage({ participants, me, nameOf, onClose }: Props) {
                 <button key={s.id} type="button" role="tab" aria-selected={i === active} aria-label={s.label} className={i === active ? 'is-active' : ''} onClick={() => goTo(i)} />
               ))}
             </div>
-            <button type="button" className="wrapped__nav wrapped__nav--next" aria-label="Berikutnya" onClick={() => goTo(active + 1)} disabled={active === SLIDES.length - 1}>
+            <button type="button" className="wrapped__nav wrapped__nav--next" aria-label="Berikutnya" onClick={() => step(1)} disabled={edges.end}>
               <Icon name="arrowLeft" size={18} />
             </button>
           </div>
