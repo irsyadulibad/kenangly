@@ -4,6 +4,7 @@ import { useTimeZone } from '../../lib/timezone'
 import type { Message } from '../../lib/types'
 import { Icon } from '../Icon'
 import { RichText } from '../MessageContent'
+import { ZoomImage } from './ZoomImage'
 
 const SWIPE_PX = 50
 
@@ -66,8 +67,8 @@ export function Lightbox({ items, index, onIndex, onClose, onShowInChat, onNeedM
       aria-modal="true"
       aria-label="Penampil media"
       onPointerDown={(e) => {
-        // Scrubbing a video or pressing a button is not a swipe.
-        swipeFrom.current = (e.target as Element).closest('video, button') ? null : e.clientX
+        // Scrubbing a video or pressing a button is not a swipe; photos handle their own.
+        swipeFrom.current = (e.target as Element).closest('video, button, .zoom') ? null : e.clientX
       }}
       onPointerUp={(e) => {
         const from = swipeFrom.current
@@ -107,7 +108,8 @@ export function Lightbox({ items, index, onIndex, onClose, onShowInChat, onNeedM
         ) : m.type === 'video' ? (
           <video key={m.seq} src={src} controls autoPlay playsInline />
         ) : (
-          <img key={m.seq} src={src} alt={m.body ?? ''} draggable={false} />
+          // Keyed so zoom resets when moving to another photo.
+          <ZoomImage key={m.seq} src={src} alt={m.body ?? ''} onSwipe={go} />
         )}
 
         {canPrev && (
