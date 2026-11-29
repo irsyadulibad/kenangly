@@ -5,6 +5,7 @@ const TAP_SCALE = 2.5
 const DOUBLE_TAP_MS = 300
 const MOVE_PX = 8
 const SWIPE_PX = 50
+const DISMISS_PX = 90
 
 interface View {
   s: number // scale
@@ -23,6 +24,11 @@ interface Props {
   alt: string
   /** Swipe at normal size: 1 = next, -1 = previous. */
   onSwipe: (dir: 1 | -1) => void
+  /** A single tap (fired once it is clear no second tap follows). */
+  onTap?: () => void
+  /** Downward drag at normal size. */
+  onDismiss?: () => void
+  onZoomChange?: (zoomed: boolean) => void
 }
 
 /**
@@ -30,7 +36,7 @@ interface Props {
  * pointer, double tap/click to toggle, drag to pan while zoomed. At normal
  * size a horizontal drag is a swipe to the neighbouring photo instead.
  */
-export function ZoomImage({ src, alt, onSwipe }: Props) {
+export function ZoomImage({ src, alt, onSwipe, onTap, onDismiss, onZoomChange }: Props) {
   const stage = useRef<HTMLDivElement>(null)
   const img = useRef<HTMLImageElement>(null)
   const [view, setView] = useState<View>(IDENTITY)
@@ -39,6 +45,11 @@ export function ZoomImage({ src, alt, onSwipe }: Props) {
   const pointers = useRef(new Map<number, { x: number; y: number }>())
   const gesture = useRef<Gesture | null>(null)
   const lastTap = useRef<{ t: number; x: number; y: number } | null>(null)
+  const tapTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+
+  useEffect(() => () => clearTimeout(tapTimer.current), [])
+  const zoomedNow = view.s > 1
+  useEffect(() => onZoomChange?.(zoomedNow), [zoomedNow, onZoomChange])
 
   const apply = (next: View) => {
     current.current = next
@@ -144,16 +155,23 @@ export function ZoomImage({ src, alt, onSwipe }: Props) {
       const now = Date.now()
       const tap = lastTap.current
       if (tap && now - tap.t < DOUBLE_TAP_MS && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 30) {
+        clearTimeout(tapTimer.current)
         lastTap.current = null
         const from = current.current
         apply(from.s > 1 ? IDENTITY : zoomAt(TAP_SCALE, local(e.clientX, e.clientY), from))
-      } else lastTap.current = { t: now, x: e.clientX, y: e.clientY }
+      } else {
+        lastTap.current = { t: now, x: e.clientX, y: e.clientY }
+        clearTimeout(tapTimer.current)
+        if (onTap) tapTimer.current = setTimeout(onTap, DOUBLE_TAP_MS)
+      }
     } else if (g.from.s === 1 && Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(dy)) {
       onSwipe(dx < 0 ? 1 : -1)
+    } else if (g.from.s === 1 && dy > DISMISS_PX && dy > Math.abs(dx) * 1.5) {
+      onDismiss?.()
     }
   }
 
-  const zoomed = view.s > 1
+  const zoomed = zoomedNow
   return (
     <div
       ref={stage}
