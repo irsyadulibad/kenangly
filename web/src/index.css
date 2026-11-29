@@ -4788,21 +4788,103 @@ label.memvideo__item {
   outline-offset: 2px;
 }
 
-/* background music picker */
+/* background music picker: a centred dialog, a bottom sheet on phones */
 
-.music {
+.music-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
   display: grid;
-  gap: 0.65rem;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(11 20 26 / 0.5);
+  backdrop-filter: blur(3px);
+  animation: search-fade 0.16s ease-out;
+}
+
+.music-modal__sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  width: min(30rem, 100%);
+  max-height: min(85dvh, 44rem);
+  padding: 1rem;
+  border: 1px solid var(--header-border);
+  border-radius: 20px;
+  background: var(--header);
+  box-shadow: 0 24px 60px rgb(0 0 0 / 0.35);
+  animation: search-pop 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+
+/* Only the track list scrolls; everything else keeps its size. */
+.music-modal__sheet > :not(.music__list) {
+  flex-shrink: 0;
+}
+
+.music-modal__grip {
+  display: none;
+}
+
+@media (max-width: 40rem) {
+  .music-modal {
+    place-items: end stretch;
+    padding: 0;
+  }
+
+  .music-modal__sheet {
+    width: 100%;
+    max-height: 88dvh;
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+    border-radius: 20px 20px 0 0;
+    animation: sheet-up 0.24s cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+
+  .music-modal__grip {
+    display: block;
+    align-self: center;
+    width: 40px;
+    height: 4px;
+    margin: -0.35rem 0 0.1rem;
+    border-radius: 2px;
+    background: var(--grid);
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
 }
 
 .music__head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
+  gap: 1rem;
 }
 
-.music__head .memvideo__label {
+.music__head h2 {
   margin: 0;
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+
+.music__head small {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.music__close {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--placeholder);
+  color: var(--text);
+  cursor: pointer;
 }
 
 .music__none {
@@ -4811,12 +4893,25 @@ label.memvideo__item {
   background: none;
   color: var(--muted);
   font: inherit;
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   cursor: pointer;
 }
 
 .music__none:hover {
   color: var(--text);
+}
+
+.music__done {
+  flex-shrink: 0;
+  padding: 0.7rem;
+  border: 0;
+  border-radius: 12px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 650;
+  cursor: pointer;
 }
 
 .music__moods {
@@ -4862,8 +4957,10 @@ label.memvideo__item {
 
 .music__list {
   display: grid;
+  flex: 1;
+  align-content: start;
   gap: 2px;
-  max-height: 15.5rem;
+  min-height: 8rem;
   margin: 0 -0.35rem;
   padding: 0 0.35rem;
   overflow-y: auto;
@@ -4963,6 +5060,9 @@ label.memvideo__item {
 
 .music__foot {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
 }
 
 .music__file {
@@ -5010,6 +5110,139 @@ label.memvideo__item {
 
 .music__credit a:hover {
   text-decoration: underline;
+}
+
+.memvideo__music-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #ff6a88, #c3428d 60%, #7c3aed);
+  color: #fff;
+}
+
+.memvideo__music-text {
+  display: grid;
+  flex: 1;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.memvideo__music-text :is(strong, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* IG-story style music sticker over the preview. HTML, so not in the recording. */
+.memvideo__sticker {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  max-width: calc(100% - 20px);
+  padding: 0.3rem 0.7rem 0.3rem 0.5rem;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.38);
+  backdrop-filter: blur(10px);
+  color: #fff;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  animation: search-fade 0.3s ease-out;
+}
+
+.memvideo__sticker:hover {
+  background: rgb(0 0 0 / 0.5);
+}
+
+.memvideo__eq {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+
+.memvideo__eq i {
+  width: 3px;
+  height: 40%;
+  border-radius: 1px;
+  background: #fff;
+}
+
+.memvideo__sticker.is-playing .memvideo__eq i {
+  animation: eq 0.9s ease-in-out infinite;
+}
+
+.memvideo__sticker.is-playing .memvideo__eq i:nth-child(2) {
+  animation-delay: -0.3s;
+}
+
+.memvideo__sticker.is-playing .memvideo__eq i:nth-child(3) {
+  animation-delay: -0.6s;
+}
+
+@keyframes eq {
+  0%,
+  100% {
+    height: 30%;
+  }
+  50% {
+    height: 100%;
+  }
+}
+
+.memvideo__marquee {
+  min-width: 0;
+  max-width: 13rem;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.memvideo__marquee span {
+  display: inline-block;
+}
+
+.memvideo__marquee em {
+  font-style: normal;
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+/* Long titles scroll like IG's music sticker. */
+.memvideo__marquee.is-long {
+  mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+}
+
+.memvideo__marquee.is-long > span {
+  animation: marquee 12s linear infinite;
+}
+
+/* Identical copies, each followed by the gap, so -50% lands exactly on the second. */
+.memvideo__marquee-copy {
+  display: inline-block;
+  padding-right: 2.5rem;
+}
+
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .memvideo__marquee.is-long > span,
+  .memvideo__sticker .memvideo__eq i {
+    animation: none;
+  }
 }
 
 .memvideo__record {

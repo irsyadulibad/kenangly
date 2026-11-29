@@ -80,6 +80,7 @@ export function MemoryVideoPage({ participants, me, nameOf, onClose }: Props) {
   const [musicQuery, setMusicQuery] = useState(THEME_MUSIC.senja)
   const [found, setFound] = useState<{ q: string; tracks: Track[]; error: string | null } | null>(null)
   // Until the user chooses: the query follows the theme, and the first result is used.
+  const [musicOpen, setMusicOpen] = useState(false)
   const followTheme = useRef(true)
   const autoPick = useRef(true)
   const [duration, setDuration] = useState(0)
@@ -299,10 +300,10 @@ export function MemoryVideoPage({ participants, me, nameOf, onClose }: Props) {
   useEffect(() => () => void (result && URL.revokeObjectURL(result.url)), [result])
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !recording && onClose()
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !recording && !musicOpen && onClose()
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [onClose, recording])
+  }, [onClose, recording, musicOpen])
 
   const replaceMusic = (next: Music | null) => {
     audio.current?.pause()
@@ -344,6 +345,46 @@ export function MemoryVideoPage({ participants, me, nameOf, onClose }: Props) {
         <div className="memvideo__stage">
           <canvas ref={canvas} width={W} height={H} className={loading ? 'is-loading' : ''} aria-label="Pratinjau video" />
           {loading && !error && <span className="memvideo__loading">Menyiapkan…</span>}
+          {music && !loading && (
+            // Shown over the preview only; the recording captures the canvas, not this.
+            <button
+              type="button"
+              className={`memvideo__sticker${playing && !recording ? ' is-playing' : ''}`}
+              onClick={() => !recording && setMusicOpen(true)}
+              aria-label={`Musik: ${music.name}. Ganti musik`}
+              title="Ganti musik (tidak ikut terekam di video)"
+            >
+              <span className="memvideo__eq" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
+              {(() => {
+                const label = (
+                  <>
+                    {music.name}
+                    {music.track?.creator && <em> · {music.track.creator}</em>}
+                  </>
+                )
+                // Long titles loop: two copies slide by exactly one copy's width.
+                const long = (music.name + (music.track?.creator ?? '')).length > 24
+                return (
+                  <span className={`memvideo__marquee${long ? ' is-long' : ''}`}>
+                    {long ? (
+                      <span>
+                        <span className="memvideo__marquee-copy">{label}</span>
+                        <span className="memvideo__marquee-copy" aria-hidden="true">
+                          {label}
+                        </span>
+                      </span>
+                    ) : (
+                      <span>{label}</span>
+                    )}
+                  </span>
+                )
+              })()}
+            </button>
+          )}
           {recording && (
             <span className="memvideo__rec">
               <i /> Merekam… {Math.round(progress * 100)}%
@@ -409,13 +450,33 @@ export function MemoryVideoPage({ participants, me, nameOf, onClose }: Props) {
               </div>
               <input type="checkbox" className="switch" checked={showNames} onChange={(e) => setShowNames(e.target.checked)} disabled={recording} />
             </label>
+            <div className="memvideo__item">
+              <span className="memvideo__music-icon" aria-hidden="true">
+                <Icon name="music" size={18} />
+              </span>
+              <div className="memvideo__music-text">
+                <strong>{music ? music.name : 'Tanpa musik'}</strong>
+                <small>
+                  {music?.track
+                    ? `${music.track.creator || 'Tidak diketahui'} · ${music.track.license}`
+                    : music?.file
+                      ? 'File dari perangkatmu'
+                      : 'Pilih musik latar untuk videonya'}
+                </small>
+              </div>
+              <button type="button" className="memvideo__chip" onClick={() => setMusicOpen(true)} disabled={recording}>
+                {music ? 'Ganti' : 'Pilih'}
+              </button>
+            </div>
           </section>
 
+          {musicOpen && (
           <MusicPicker
             query={musicQuery}
             tracks={found?.q === musicQuery ? found.tracks : null}
             error={found?.q === musicQuery ? found.error : null}
             selected={music?.file ? 'file' : (music?.track?.id ?? null)}
+            current={music?.track ?? null}
             fileName={music?.file ? music.name : null}
             disabled={recording}
             videoSeconds={duration}
@@ -434,7 +495,9 @@ export function MemoryVideoPage({ participants, me, nameOf, onClose }: Props) {
               replaceMusic({ url: URL.createObjectURL(f), name: f.name, file: true })
             }}
             onClear={clearMusic}
+            onClose={() => setMusicOpen(false)}
           />
+          )}
           <audio
             ref={audio}
             src={music?.url}

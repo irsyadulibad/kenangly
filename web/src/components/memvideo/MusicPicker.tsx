@@ -21,6 +21,8 @@ interface Props {
   error: string | null
   /** Id of the chosen catalogue track, 'file' for an own file, null for none. */
   selected: string | null
+  /** The chosen catalogue track, for its credit (may come from another search). */
+  current: Track | null
   fileName: string | null
   disabled: boolean
   /** Video length, to flag tracks that end before it. */
@@ -29,10 +31,11 @@ interface Props {
   onPick: (t: Track) => void
   onFile: (f: File) => void
   onClear: () => void
+  onClose: () => void
 }
 
-/** Background music: mood chips, search, a short preview per track, or an own file. */
-export function MusicPicker({ query, tracks, error, selected, fileName, disabled, videoSeconds, onQuery, onPick, onFile, onClear }: Props) {
+/** Background music in a modal (a bottom sheet on phones): mood chips, search, previews, own file. */
+export function MusicPicker({ query, tracks, error, selected, current, fileName, disabled, videoSeconds, onQuery, onPick, onFile, onClear, onClose }: Props) {
   const [text, setText] = useState('')
   const [previewing, setPreviewing] = useState<string | null>(null)
   const preview = useRef<HTMLAudioElement | null>(null)
@@ -43,6 +46,12 @@ export function MusicPicker({ query, tracks, error, selected, fileName, disabled
     setPreviewing(null)
   }
   useEffect(() => () => preview.current?.pause(), [])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onClose])
 
   const togglePreview = (t: Track) => {
     if (previewing === t.id) return stopPreview()
@@ -55,19 +64,22 @@ export function MusicPicker({ query, tracks, error, selected, fileName, disabled
     setPreviewing(t.id)
   }
 
-  const chosen = tracks?.find((t) => t.id === selected) ?? null
+  const chosen = selected && selected !== 'file' ? current : null
   const mood = MOODS.find((m) => m.q === query)
 
   return (
-    <section className="memvideo__card music">
-      <div className="music__head">
-        <h2 className="memvideo__label">Musik latar</h2>
-        {selected && (
-          <button type="button" className="music__none" onClick={onClear} disabled={disabled}>
-            Tanpa musik
-          </button>
-        )}
-      </div>
+    <div className="music-modal" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+    <section className="music-modal__sheet music" role="dialog" aria-modal="true" aria-label="Pilih musik">
+      <span className="music-modal__grip" aria-hidden="true" />
+      <header className="music__head">
+        <div>
+          <h2>Pilih musik</h2>
+          <small>Musik Creative Commons dari Openverse</small>
+        </div>
+        <button type="button" className="music__close" onClick={onClose} aria-label="Tutup">
+          <Icon name="close" size={18} />
+        </button>
+      </header>
 
       <div className="music__moods" role="group" aria-label="Mood musik">
         {MOODS.map((m) => (
@@ -157,6 +169,11 @@ export function MusicPicker({ query, tracks, error, selected, fileName, disabled
             }}
           />
         </label>
+        {selected && (
+          <button type="button" className="music__none" onClick={onClear} disabled={disabled}>
+            Tanpa musik
+          </button>
+        )}
       </div>
 
       {chosen && (
@@ -168,6 +185,11 @@ export function MusicPicker({ query, tracks, error, selected, fileName, disabled
           . Cantumkan kredit ini saat membagikan videonya.
         </p>
       )}
+
+      <button type="button" className="music__done" onClick={onClose}>
+        Selesai
+      </button>
     </section>
+    </div>
   )
 }
