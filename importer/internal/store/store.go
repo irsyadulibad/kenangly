@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/irsyadulibad/personal-chat/importer/internal/parser"
 
@@ -98,7 +99,7 @@ func (im *Importer) Add(ctx context.Context, m parser.Message) error {
 
 	_, err := im.insMsg.ExecContext(ctx,
 		m.Seq,
-		m.SentAt.Format("2006-01-02 15:04:05"),
+		m.SentAt.UTC().Format(time.RFC3339),
 		nullStr(m.Sender),
 		m.Type,
 		nullStr(m.Body),

@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS attachments (
 CREATE TABLE IF NOT EXISTS messages (
   id            INTEGER PRIMARY KEY,
   seq           INTEGER NOT NULL UNIQUE,  -- order in the export file
-  sent_at       TEXT NOT NULL,            -- "YYYY-MM-DD HH:MM:00", local time, no seconds in source
+  sent_at       TEXT NOT NULL,            -- UTC, RFC 3339 ("2024-10-08T13:17:00Z"); source has no seconds
   sender        TEXT,                     -- NULL for system messages
   type          TEXT NOT NULL,
   body          TEXT,

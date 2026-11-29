@@ -1,0 +1,119 @@
+// Package server exposes the chat database over HTTP.
+package server
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"log"
+	"net/http"
+	"os"
+	"path"
+	"strings"
+)
+
+// Server serves the JSON API, media files and (optionally) the built frontend.
+type Server struct {
+	db        *sql.DB
+	mediaRoot *os.Root // nil when no media root is configured
+	web       fs.FS    // nil when no frontend build is embedded
+}
+
+// New builds the server. mediaRoot and web may be nil.
+func New(db *sql.DB, mediaRoot *os.Root, web fs.FS) *Server {
+	return &Server{db: db, mediaRoot: mediaRoot, web: web}
+}
+
+// Handler returns the HTTP routes.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/health", s.handleHealth)
+	mux.HandleFunc("GET /api/messages", s.handleMessages)
+	mux.HandleFunc("GET /media/{id}", s.handleMedia)
+	if s.web != nil {
+		mux.Handle("/", spa(s.web))
+	}
+	return logRequests(mux)
+}
+
+func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
+	var n int
+	if err := s.db.QueryRowContext(r.Context(), `SELECT count(*) FROM messages`).Scan(&n); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	participants, err := s.participants(r)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":           true,
+		"messages":     n,
+		"media":        s.mediaRoot != nil,
+		"participants": participants,
+	})
+}
+
+// participants lists every sender, most active first.
+func (s *Server) participants(r *http.Request) ([]string, error) {
+	rows, err := s.db.QueryContext(r.Context(), `
+		SELECT sender FROM messages
+		WHERE sender IS NOT NULL
+		GROUP BY sender
+		ORDER BY count(*) DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	names := []string{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		names = append(names, name)
+	}
+	return names, rows.Err()
+}
+
+// spa serves static files and falls back to index.html for client routes.
+func spa(web fs.FS) http.Handler {
+	files := http.FileServerFS(web)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+		if name != "" {
+			if _, err := fs.Stat(web, name); errors.Is(err, fs.ErrNotExist) {
+				http.ServeFileFS(w, r, web, "index.html")
+				return
+			}
+		}
+		files.ServeHTTP(w, r)
+	})
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		log.Printf("write json: %v", err)
+	}
+}
+
+func writeError(w http.ResponseWriter, status int, err error) {
+	if status >= 500 {
+		log.Printf("error: %v", err)
+	}
+	writeJSON(w, status, map[string]string{"error": err.Error()})
+}
+
+func logRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r)
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			log.Printf("%s %s", r.Method, r.URL.RequestURI())
+		}
+	})
+}

@@ -11,6 +11,7 @@ import (
 	"os"
 	"sort"
 	"time"
+	_ "time/tzdata" // --source-tz works without system zoneinfo
 
 	"github.com/irsyadulibad/personal-chat/importer/internal/media"
 	"github.com/irsyadulibad/personal-chat/importer/internal/parser"
@@ -18,10 +19,10 @@ import (
 )
 
 const usage = `usage:
-  chat-import import     [--txt FILE] [--db FILE] [--exporter NAME]
+  chat-import import     [--txt FILE] [--db FILE] [--exporter NAME] [--source-tz TZ]
   chat-import link-media [--media DIR] [--db FILE] [--hash]
 
-Defaults can also come from CHAT_TXT, CHAT_DB, CHAT_EXPORTER and CHAT_MEDIA_ROOT.
+Defaults can also come from CHAT_TXT, CHAT_DB, CHAT_EXPORTER, CHAT_SOURCE_TZ and CHAT_MEDIA_ROOT.
 `
 
 func main() {
@@ -55,7 +56,13 @@ func runImport(ctx context.Context, args []string) error {
 	txt := fs.String("txt", env("CHAT_TXT", "chat-exported.txt"), "path to the WhatsApp export")
 	dbPath := fs.String("db", env("CHAT_DB", "data/chat.db"), "SQLite database path")
 	exporter := fs.String("exporter", env("CHAT_EXPORTER", "caacaww"), `name of the person who exported the chat ("You" in system lines)`)
+	sourceTZ := fs.String("source-tz", env("CHAT_SOURCE_TZ", "Asia/Makassar"), "IANA timezone of the exporting phone (WIB=Asia/Jakarta, WITA=Asia/Makassar, WIT=Asia/Jayapura)")
 	fs.Parse(args)
+
+	loc, err := time.LoadLocation(*sourceTZ)
+	if err != nil {
+		return fmt.Errorf("source-tz: %w", err)
+	}
 
 	f, err := os.Open(*txt)
 	if err != nil {
@@ -74,7 +81,7 @@ func runImport(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	err = parser.Parse(f, parser.Options{Exporter: *exporter}, func(m parser.Message) error {
+	err = parser.Parse(f, parser.Options{Exporter: *exporter, Location: loc}, func(m parser.Message) error {
 		return im.Add(ctx, m)
 	})
 	if err != nil {
@@ -93,7 +100,7 @@ func runImport(ctx context.Context, args []string) error {
 	}
 	sort.Slice(types, func(i, j int) bool { return im.Counts[types[i]] > im.Counts[types[j]] })
 
-	fmt.Printf("imported %d messages into %s in %s\n", total, *dbPath, time.Since(start).Round(time.Millisecond))
+	fmt.Printf("imported %d messages into %s in %s (source tz %s, stored as UTC)\n", total, *dbPath, time.Since(start).Round(time.Millisecond), loc)
 	for _, t := range types {
 		fmt.Printf("  %-14s %d\n", t, im.Counts[t])
 	}

@@ -3,6 +3,7 @@ package parser
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 const sample = "\ufeff08/10/24, 21:17 - Alice: Halo\n" +
@@ -34,8 +35,12 @@ const sample = "\ufeff08/10/24, 21:17 - Alice: Halo\n" +
 
 func parseAll(t *testing.T, in string) []Message {
 	t.Helper()
+	wita, err := time.LoadLocation("Asia/Makassar")
+	if err != nil {
+		t.Fatal(err)
+	}
 	var out []Message
-	err := Parse(strings.NewReader(in), Options{Exporter: "Alice"}, func(m Message) error {
+	err = Parse(strings.NewReader(in), Options{Exporter: "Alice", Location: wita}, func(m Message) error {
 		out = append(out, m)
 		return nil
 	})
@@ -105,7 +110,11 @@ func TestParse(t *testing.T) {
 		t.Error("location not parsed")
 	}
 	if got := msgs[21].SentAt.Format("2006-01-02 15:04"); got != "2025-12-13 09:05" {
-		t.Errorf("date parsed as %s", got)
+		t.Errorf("local date parsed as %s", got)
+	}
+	// 09:05 WITA (UTC+8) is 01:05 UTC.
+	if got := msgs[21].SentAt.UTC().Format(time.RFC3339); got != "2025-12-13T01:05:00Z" {
+		t.Errorf("UTC time = %s", got)
 	}
 	if msgs[1].Raw != "08/10/24, 21:18 - Bob: baris satu\nbaris dua" {
 		t.Errorf("raw = %q", msgs[1].Raw)

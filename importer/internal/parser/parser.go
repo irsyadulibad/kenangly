@@ -64,10 +64,18 @@ type Options struct {
 	// Exporter is the name of the person whose phone produced the export.
 	// System lines written as "You ..." are attributed to them.
 	Exporter string
+	// Location is the timezone of the exporting phone; the export writes
+	// local wall-clock times without an offset. Defaults to UTC.
+	Location *time.Location
 }
 
 // Parse reads the whole export and calls fn for every message, in file order.
 func Parse(r io.Reader, opts Options, fn func(Message) error) error {
+	loc := opts.Location
+	if loc == nil {
+		loc = time.UTC
+	}
+
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 64*1024), 16*1024*1024)
 	sc.Split(scanLF)
@@ -112,7 +120,7 @@ func Parse(r io.Reader, opts Options, fn func(Message) error) error {
 			return err
 		}
 
-		ts, err := time.Parse(timeLayout, m[1])
+		ts, err := time.ParseInLocation(timeLayout, m[1], loc)
 		if err != nil {
 			return fmt.Errorf("line %d: bad timestamp %q: %w", lineNo, m[1], err)
 		}
