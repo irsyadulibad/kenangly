@@ -4887,20 +4887,6 @@ label.memvideo__item {
   cursor: pointer;
 }
 
-.music__none {
-  padding: 0.2rem 0.4rem;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: 0.8rem;
-  cursor: pointer;
-}
-
-.music__none:hover {
-  color: var(--text);
-}
-
 .music__done {
   flex-shrink: 0;
   padding: 0.7rem;
@@ -4975,6 +4961,7 @@ label.memvideo__item {
 }
 
 .music__track {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.55rem;
@@ -5002,6 +4989,25 @@ label.memvideo__item {
   background: var(--placeholder);
   color: var(--text);
   cursor: pointer;
+}
+
+.music__preview--none {
+  color: var(--muted);
+}
+
+/* "Tanpa musik" sits above the tracks, set apart by a rule. */
+.music__track--none {
+  margin-bottom: 0.25rem;
+}
+
+.music__track--none::after {
+  content: '';
+  position: absolute;
+  left: 0.45rem;
+  right: 0.45rem;
+  bottom: -0.15rem;
+  height: 1px;
+  background: var(--header-border);
 }
 
 .music__preview.is-playing {

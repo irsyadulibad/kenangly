@@ -79,8 +79,9 @@ export function MemoryVideoPage({ participants, me, nameOf, onClose }: Props) {
   const [music, setMusic] = useState<Music | null>(null)
   const [musicQuery, setMusicQuery] = useState(THEME_MUSIC.senja)
   const [found, setFound] = useState<{ q: string; tracks: Track[]; error: string | null } | null>(null)
-  // Until the user chooses: the query follows the theme, and the first result is used.
   const [musicOpen, setMusicOpen] = useState(false)
+  // The suggested mood follows the theme until the user searches. A track is
+  // picked for them once, on open; after that the song only changes on request.
   const followTheme = useRef(true)
   const autoPick = useRef(true)
   const [duration, setDuration] = useState(0)
@@ -140,7 +141,7 @@ export function MemoryVideoPage({ participants, me, nameOf, onClose }: Props) {
     }
   }, [anchors, anchor, day, fmt])
 
-  // Look up music for the current mood; pick the first track until the user chooses.
+  // Look up music for the current mood (the picker's suggestions).
   useEffect(() => {
     let live = true
     api
@@ -150,7 +151,11 @@ export function MemoryVideoPage({ participants, me, nameOf, onClose }: Props) {
         setFound({ q: musicQuery, tracks, error: null })
         // Prefer a track long enough to carry the whole video (unknown length is fine).
         const first = tracks.find((t) => t.duration === 0 || t.duration >= MIN_TRACK_SEC) ?? tracks[0]
-        if (autoPick.current && first) setMusic({ url: api.musicUrl(first.id), name: first.title, track: first })
+        // Only once, on open: after that a theme change keeps the current song.
+        if (autoPick.current && first) {
+          autoPick.current = false
+          setMusic({ url: api.musicUrl(first.id), name: first.title, track: first })
+        }
       })
       .catch((e: Error) => live && setFound({ q: musicQuery, tracks: [], error: e.message }))
     return () => {

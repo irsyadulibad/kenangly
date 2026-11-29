@@ -122,6 +122,26 @@ export function MusicPicker({ query, tracks, error, selected, current, fileName,
       </form>
 
       <div className="music__list" aria-busy={!tracks}>
+        <div className={`music__track music__track--none${selected == null ? ' is-selected' : ''}`}>
+          <span className="music__preview music__preview--none" aria-hidden="true">
+            <Icon name="mute" size={16} />
+          </span>
+          <button
+            type="button"
+            className="music__pick"
+            onClick={() => {
+              stopPreview()
+              onClear()
+            }}
+            disabled={disabled}
+          >
+            <span className="music__title">Tanpa musik</span>
+            <span className="music__meta">Video tanpa suara</span>
+          </button>
+          <span className="music__check" aria-hidden="true">
+            {selected == null && <Icon name="check" size={14} />}
+          </span>
+        </div>
         {!tracks && !error && <p className="music__status">Mencari musik {mood ? mood.label.toLowerCase() : `“${query}”`}…</p>}
         {error && <p className="music__status">Gagal memuat musik: {error}</p>}
         {tracks?.length === 0 && <p className="music__status">Tidak ada musik untuk “{query}”. Coba mood lain.</p>}
@@ -169,11 +189,6 @@ export function MusicPicker({ query, tracks, error, selected, current, fileName,
             }}
           />
         </label>
-        {selected && (
-          <button type="button" className="music__none" onClick={onClear} disabled={disabled}>
-            Tanpa musik
-          </button>
-        )}
       </div>
 
       {chosen && (
