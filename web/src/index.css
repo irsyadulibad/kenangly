@@ -2431,7 +2431,6 @@ a.file-row__name:hover {
 }
 
 .wrapped {
-  --gutter: max(1rem, calc((100% - 56rem) / 2 + 1rem));
   display: flex;
   flex-direction: column;
 }
@@ -2501,15 +2500,18 @@ a.file-row__name:hover {
   cursor: pointer;
 }
 
-/* Full-bleed snapping carousel; the first slide lines up with the page column. */
+/* Snapping carousel kept inside the page column. */
 .wrapped__slides {
   position: relative;
   display: flex;
   gap: 1rem;
-  padding: 1rem var(--gutter) 0.25rem;
+  width: 100%;
+  max-width: 56rem;
+  margin: 0 auto;
+  padding: 1rem 1rem 0.25rem;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
-  scroll-padding-inline: var(--gutter);
+  scroll-padding-inline: 1rem;
   scrollbar-width: none;
 }
 
