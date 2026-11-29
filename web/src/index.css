@@ -2213,96 +2213,106 @@ a.card:hover {
 /* head-to-head */
 
 .versus {
-  margin-top: 1.25rem;
-  padding-top: 1rem;
+  display: grid;
+  gap: 1.5rem;
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
   border-top: 1px solid var(--grid);
 }
 
-.versus__names {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 0.4rem;
+.versus__group-title {
+  margin: 0 0 0.75rem;
   color: var(--muted);
-  font-size: 0.78rem;
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
 }
 
-.versus__names span {
-  display: inline-flex;
-  align-items: center;
-}
-
-.versus__names small {
-  margin-left: 0.2rem;
-}
-
-.versus__rows {
+.versus__metrics {
   display: grid;
-  column-gap: 2rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  gap: 0.75rem;
 }
 
 @media (min-width: 44rem) {
-  .versus__rows {
-    grid-template-columns: 1fr 1fr;
+  .versus__metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  /* Room for a hint line, so bars line up across a row. */
+  .metric__head {
+    min-height: 2.35rem;
   }
 }
 
-.versus__row {
+.metric {
   display: grid;
-  grid-template-columns: minmax(3.5rem, auto) 1fr minmax(3.5rem, auto);
-  align-items: center;
-  gap: 0.3rem 0.5rem;
-  padding: 0.6rem 0;
-  border-bottom: 1px solid var(--grid);
+  align-content: start;
+  gap: 0.45rem;
+  padding: 0.85rem 0.9rem;
+  border-radius: 12px;
+  background: var(--placeholder);
 }
 
-.versus__value {
-  color: var(--muted);
+.metric__head {
+  display: grid;
+  gap: 0.05rem;
+  margin-bottom: 0.15rem;
+}
+
+.metric__label {
   font-size: 0.9rem;
-  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.metric__hint {
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.3;
+}
+
+.metric__row {
+  display: grid;
+  grid-template-columns: minmax(0, 4.75rem) 1fr auto;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.metric__who {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.78rem;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.versus__value:last-of-type {
-  text-align: right;
-}
-
-.versus__value.is-more {
-  color: var(--text);
-  font-weight: 650;
-}
-
-.versus__label {
-  display: grid;
-  color: var(--text);
-  font-size: 0.82rem;
-  text-align: center;
-}
-
-.versus__label small {
-  color: var(--muted);
-  font-size: 0.68rem;
-}
-
-.versus__bar {
-  display: flex;
-  grid-column: 1 / -1;
-  gap: 2px;
-  height: 5px;
-  border-radius: 3px;
+.metric__track {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--grid);
   overflow: hidden;
 }
 
-.versus__bar span {
-  min-width: 0;
+.metric__bar {
+  display: block;
+  height: 100%;
+  min-width: 3px;
+  border-radius: 4px;
 }
 
-.versus__empty {
-  flex: 1;
-  background: var(--grid);
+.metric__value {
+  min-width: 3.5rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.metric__row.is-best .metric__who,
+.metric__row.is-best .metric__value {
+  color: var(--text);
+  font-weight: 650;
 }
 
 /* monthly columns */

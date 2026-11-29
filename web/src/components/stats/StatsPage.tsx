@@ -275,63 +275,94 @@ function ShareBar({ people, total, nameOf }: { people: PersonStats[]; total: num
   )
 }
 
-type Row = { label: string; hint?: string; value: (p: PersonStats) => number | null; show?: (v: number) => string }
+type Metric = {
+  label: string
+  hint?: string
+  value: (p: PersonStats) => number | null
+  show?: (v: number) => string
+  /** Lower wins (reply time). */
+  lowerWins?: boolean
+}
 
-const versusRows: Row[] = [
-  { label: 'Kata', value: (p) => p.words },
-  { label: 'Kata per pesan', value: (p) => (p.messages ? p.words / p.messages : null), show: (v) => v.toLocaleString('id-ID', { maximumFractionDigits: 1 }) },
-  { label: 'Memulai obrolan', hint: 'Pesan pertama setelah ≥ 6 jam sepi', value: (p) => p.starts },
-  { label: 'Dibalas ≤ 5 menit', value: (p) => p.replyFastPct, show: (v) => `${v}%` },
-  { label: 'Median waktu balas', hint: 'Ekspor hanya mencatat sampai menit', value: (p) => p.replyMedianSec, show: duration },
-  { label: 'Stiker', value: (p) => p.stickers },
-  { label: 'Voice note', value: (p) => p.voice },
-  { label: 'Foto & video', value: (p) => p.media },
-  { label: 'Pesan dihapus', value: (p) => p.deleted },
+const metricGroups: { title: string; metrics: Metric[] }[] = [
+  {
+    title: 'Gaya ngetik',
+    metrics: [
+      { label: 'Total kata', value: (p) => p.words },
+      {
+        label: 'Kata per pesan',
+        hint: 'Makin besar, makin panjang pesannya',
+        value: (p) => (p.messages ? p.words / p.messages : null),
+        show: (v) => v.toLocaleString('id-ID', { maximumFractionDigits: 1 }),
+      },
+      { label: 'Pesan dihapus', value: (p) => p.deleted },
+    ],
+  },
+  {
+    title: 'Respons',
+    metrics: [
+      { label: 'Memulai obrolan', hint: 'Pesan pertama setelah ≥ 6 jam sepi', value: (p) => p.starts },
+      { label: 'Dibalas ≤ 5 menit', hint: 'Dari semua balasan', value: (p) => p.replyFastPct, show: (v) => `${v}%` },
+      {
+        label: 'Median waktu balas',
+        hint: 'Ekspor hanya mencatat sampai menit',
+        value: (p) => p.replyMedianSec,
+        show: duration,
+        lowerWins: true,
+      },
+    ],
+  },
+  {
+    title: 'Media',
+    metrics: [
+      { label: 'Stiker', value: (p) => p.stickers },
+      { label: 'Voice note', value: (p) => p.voice },
+      { label: 'Foto & video', value: (p) => p.media },
+    ],
+  },
 ]
 
-/** Head-to-head rows: both values with a split bar showing who has more. */
+/** Per metric, one bar per person scaled to the larger value; the winner is bold. */
 function Versus({ people, me, nameOf }: { people: PersonStats[]; me: string; nameOf: (n: string) => string }) {
-  if (people.length !== 2) return null
-  const [a, b] = people
+  if (people.length < 2) return null
   return (
     <div className="versus">
-      <div className="versus__names">
-        {people.map((p, i) => (
-          <span key={p.name}>
-            <i className={`key series-${i + 1}`} />
-            {nameOf(p.name)}
-            {p.name === me && <small> (kamu)</small>}
-          </span>
-        ))}
-      </div>
-      <ul className="versus__rows">
-        {versusRows.map((r) => {
-          const va = r.value(a)
-          const vb = r.value(b)
-          const fmt = (v: number | null) => (v == null ? '–' : r.show ? r.show(v) : num(v))
-          const sum = (va ?? 0) + (vb ?? 0)
-          return (
-            <li key={r.label} className="versus__row">
-              <span className={`versus__value${va != null && vb != null && va > vb ? ' is-more' : ''}`}>{fmt(va)}</span>
-              <span className="versus__label">
-                {r.label}
-                {r.hint && <small>{r.hint}</small>}
-              </span>
-              <span className={`versus__value${va != null && vb != null && vb > va ? ' is-more' : ''}`}>{fmt(vb)}</span>
-              <span className="versus__bar" aria-hidden="true">
-                {sum > 0 ? (
-                  <>
-                    <span className="series-1" style={{ flexGrow: va ?? 0 }} />
-                    <span className="series-2" style={{ flexGrow: vb ?? 0 }} />
-                  </>
-                ) : (
-                  <span className="versus__empty" />
-                )}
-              </span>
-            </li>
-          )
-        })}
-      </ul>
+      {metricGroups.map((g) => (
+        <section key={g.title} className="versus__group">
+          <h3 className="versus__group-title">{g.title}</h3>
+          <div className="versus__metrics">
+            {g.metrics.map((m) => {
+              const values = people.map((p) => m.value(p))
+              const known = values.filter((v): v is number => v != null)
+              const max = Math.max(0, ...known)
+              const best = known.length === people.length && new Set(known).size > 1 ? (m.lowerWins ? Math.min(...known) : max) : null
+              const fmt = (v: number | null) => (v == null ? '–' : m.show ? m.show(v) : num(v))
+              return (
+                <div key={m.label} className="metric">
+                  <div className="metric__head">
+                    <span className="metric__label">{m.label}</span>
+                    {m.hint && <span className="metric__hint">{m.hint}</span>}
+                  </div>
+                  {people.map((p, i) => {
+                    const v = values[i]
+                    return (
+                      <div key={p.name} className={`metric__row${v != null && v === best ? ' is-best' : ''}`}>
+                        <span className="metric__who" title={p.name === me ? `${nameOf(p.name)} (kamu)` : nameOf(p.name)}>
+                          {nameOf(p.name)}
+                        </span>
+                        <span className="metric__track">
+                          <span className={`metric__bar series-${i + 1}`} style={{ width: max && v ? `${(v / max) * 100}%` : '0%' }} />
+                        </span>
+                        <span className="metric__value">{fmt(v)}</span>
+                      </div>
+                    )
+                  })}
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      ))}
     </div>
   )
 }
