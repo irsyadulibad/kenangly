@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../../lib/api'
 import { nowIso } from '../../lib/format'
+import { relativeDay } from '../../lib/relative'
 import { offsetMinutes, useTimeZone } from '../../lib/timezone'
 import type { Memory, Message } from '../../lib/types'
 import { Lightbox } from '../gallery/Lightbox'
@@ -15,12 +16,13 @@ interface Props {
   firstAt: string | null
   onClose: () => void
   onShowInChat: (seq: number, replace?: boolean) => void
+  onMakeVideo: (day: string) => void
 }
 
 const ddmm = new Intl.DateTimeFormat('id-ID', { timeZone: 'UTC', day: 'numeric', month: 'long' })
 const dayMonth = (key: string) => ddmm.format(new Date(`${key}T00:00:00Z`))
 
-export function MemoriesPage({ participants, me, nameOf, firstAt, onClose, onShowInChat }: Props) {
+export function MemoriesPage({ participants, me, nameOf, firstAt, onClose, onShowInChat, onMakeVideo }: Props) {
   const { choice, fmt } = useTimeZone()
   const offset = offsetMinutes(choice)
   const [now] = useState(nowIso)
@@ -74,16 +76,7 @@ export function MemoriesPage({ participants, me, nameOf, firstAt, onClose, onSho
       .finally(() => setRolling(false))
   }
 
-  /** "2 tahun lalu", "9 bulan lalu", "5 hari lalu" relative to today. */
-  const yearsLabel = (day: string) => {
-    const [y, m, d] = day.split('-').map(Number)
-    const [ty, tm, td] = today.split('-').map(Number)
-    const months = (ty - y) * 12 + (tm - m) - (td < d ? 1 : 0)
-    if (months >= 12) return `${Math.floor(months / 12)} tahun lalu`
-    if (months >= 1) return `${months} bulan lalu`
-    const days = Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(y, m - 1, d)) / 86_400_000)
-    return days === 0 ? 'Hari ini' : `${days} hari lalu`
-  }
+  const yearsLabel = (day: string) => relativeDay(day, today)
 
   const card = (m: Memory, title: string) => (
     <MemoryCard
@@ -98,6 +91,7 @@ export function MemoriesPage({ participants, me, nameOf, firstAt, onClose, onSho
         viewer.show(i)
       }}
       onShowInChat={onShowInChat}
+      onMakeVideo={() => onMakeVideo(m.day)}
     />
   )
 

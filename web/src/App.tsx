@@ -3,6 +3,7 @@ import { ChatView } from './components/ChatView'
 import { GalleryPage } from './components/gallery/GalleryPage'
 import { MemoriesPage } from './components/memories/MemoriesPage'
 import { WrappedPage } from './components/wrapped/WrappedPage'
+import { MemoryVideoPage } from './components/memvideo/MemoryVideoPage'
 import { StatsPage } from './components/stats/StatsPage'
 import { TimeZoneProvider } from './components/TimeZoneProvider'
 import { api } from './lib/api'
@@ -22,8 +23,8 @@ function loadNames(): Record<string, string> {
 }
 
 // Overlays above the chat, each with its own URL so the phone's back button works.
-type Route = 'chat' | 'stats' | 'media' | 'memories' | 'wrapped'
-const paths: Record<string, Route> = { '/stats': 'stats', '/gallery': 'media', '/memories': 'memories', '/wrapped': 'wrapped' }
+type Route = 'chat' | 'stats' | 'media' | 'memories' | 'wrapped' | 'video'
+const paths: Record<string, Route> = { '/stats': 'stats', '/gallery': 'media', '/memories': 'memories', '/wrapped': 'wrapped', '/memory-video': 'video' }
 const routeOf = (): Route => paths[location.pathname] ?? 'chat'
 
 /** Default POV (right-hand bubbles). Override with VITE_ME in web/.env.local. */
@@ -73,6 +74,8 @@ function App() {
   const closeMemories = useCallback(() => goBack('/'), [goBack])
   const openWrapped = useCallback(() => navigate('/wrapped'), [navigate])
   const closeWrapped = useCallback(() => goBack('/stats'), [goBack])
+  const openVideo = useCallback((day: string) => navigate(`/memory-video?day=${day}`), [navigate])
+  const closeVideo = useCallback(() => goBack('/memories'), [goBack])
 
   // A new history entry, so back returns to the gallery the item came from.
   // replace: take over the current entry (the photo viewer's) instead.
@@ -149,6 +152,7 @@ function App() {
       {route === 'wrapped' && (
         <WrappedPage participants={health.participants} me={me} nameOf={nameOf} onClose={closeWrapped} />
       )}
+      {route === 'video' && <MemoryVideoPage participants={health.participants} me={me} nameOf={nameOf} onClose={closeVideo} />}
       {route === 'memories' && (
         <MemoriesPage
           participants={health.participants}
@@ -157,6 +161,7 @@ function App() {
           firstAt={health.firstAt}
           onClose={closeMemories}
           onShowInChat={showInChat}
+          onMakeVideo={openVideo}
         />
       )}
     </TimeZoneProvider>

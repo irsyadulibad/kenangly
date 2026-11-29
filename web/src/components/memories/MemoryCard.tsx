@@ -13,10 +13,11 @@ interface Props {
   nameOf: (original: string) => string
   onOpenMedia: (index: number) => void
   onShowInChat: (seq: number) => void
+  onMakeVideo: () => void
 }
 
 /** One day: who talked how much, its photos and a few lines from it. */
-export function MemoryCard({ memory: m, title, participants, me, nameOf, onOpenMedia, onShowInChat }: Props) {
+export function MemoryCard({ memory: m, title, participants, me, nameOf, onOpenMedia, onShowInChat, onMakeVideo }: Props) {
   const { fmt } = useTimeZone()
   return (
     <article className="stats-card memory">
@@ -70,9 +71,15 @@ export function MemoryCard({ memory: m, title, participants, me, nameOf, onOpenM
         </ul>
       )}
 
-      <button type="button" className="memory__open" onClick={() => onShowInChat(m.firstSeq)}>
-        Buka percakapan hari itu ›
-      </button>
+      <div className="memory__actions">
+        <button type="button" className="memory__open" onClick={() => onShowInChat(m.firstSeq)}>
+          Buka percakapan hari itu ›
+        </button>
+        <button type="button" className="memory__video" onClick={onMakeVideo}>
+          <Icon name="play" size={14} />
+          Buat video
+        </button>
+      </div>
     </article>
   )
 }

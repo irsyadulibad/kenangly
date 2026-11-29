@@ -46,6 +46,33 @@ export function text(ctx: Ctx, s: string, x: number, y: number, o: TextOpts): nu
   return size
 }
 
+/** Splits s into lines no wider than maxWidth at the current font; long words break. */
+export function wrapLines(ctx: Ctx, s: string, maxWidth: number): string[] {
+  const lines: string[] = []
+  for (const para of s.split('\n')) {
+    let line = ''
+    for (const word of para.split(' ')) {
+      const next = line ? `${line} ${word}` : word
+      if (ctx.measureText(next).width <= maxWidth) {
+        line = next
+        continue
+      }
+      if (line) lines.push(line)
+      // A single word wider than the line is cut by characters.
+      line = ''
+      for (const ch of word) {
+        if (ctx.measureText(line + ch).width > maxWidth && line) {
+          lines.push(line)
+          line = ''
+        }
+        line += ch
+      }
+    }
+    lines.push(line)
+  }
+  return lines
+}
+
 /** Word-wraps s into maxWidth; returns the y below the last line. */
 export function paragraph(ctx: Ctx, s: string, x: number, y: number, maxWidth: number, o: TextOpts & { lineHeight: number }) {
   setFont(ctx, o.size, o.weight)
