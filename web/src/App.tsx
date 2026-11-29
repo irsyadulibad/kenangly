@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ChatView } from './components/ChatView'
+import { GalleryPage } from './components/gallery/GalleryPage'
 import { StatsPage } from './components/stats/StatsPage'
 import { TimeZoneProvider } from './components/TimeZoneProvider'
 import { api } from './lib/api'
@@ -18,8 +19,10 @@ function loadNames(): Record<string, string> {
   }
 }
 
-const STATS_PATH = '/stats'
-const isStatsPath = () => location.pathname === STATS_PATH
+// Overlays above the chat, each with its own URL so the phone's back button works.
+type Route = 'chat' | 'stats' | 'media'
+const routeOf = (): Route =>
+  location.pathname === '/stats' ? 'stats' : location.pathname === '/gallery' ? 'media' : 'chat'
 
 /** Default POV (right-hand bubbles). Override with VITE_ME in web/.env.local. */
 const DEFAULT_ME = import.meta.env.VITE_ME ?? 'Irsyad'
@@ -36,27 +39,47 @@ function App() {
   const [error, setError] = useState<string | null>(null)
   const [me, setMe] = useState<string | null>(null)
   const [names, setNames] = useState(loadNames)
-  const [statsOpen, setStatsOpen] = useState(isStatsPath)
+  const [route, setRoute] = useState(routeOf)
+  // Bumped to make the chat jump to a message picked elsewhere (gallery).
+  const [jump, setJump] = useState<{ seq: number } | null>(null)
 
   useEffect(() => {
-    const onPop = () => setStatsOpen(isStatsPath())
+    const onPop = () => setRoute(routeOf())
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
 
-  const openStats = useCallback(() => {
-    history.pushState({ fromChat: true }, '', STATS_PATH)
-    setStatsOpen(true)
+  const navigate = useCallback((path: string) => {
+    history.pushState({ inApp: true }, '', path)
+    setRoute(routeOf())
   }, [])
 
-  const closeStats = useCallback(() => {
-    // Back to the exact chat URL (and ?seq) we came from, when there is one.
-    if (history.state?.fromChat) history.back()
+  /** Back to the page we came from, or to parent when opened directly. */
+  const goBack = useCallback((parent: string) => {
+    if (history.state?.inApp) history.back()
     else {
-      history.replaceState(null, '', '/')
-      setStatsOpen(false)
+      history.replaceState(null, '', parent)
+      setRoute(routeOf())
     }
   }, [])
+
+  const openStats = useCallback(() => navigate('/stats'), [navigate])
+  const closeStats = useCallback(() => goBack('/'), [goBack])
+  const openGallery = useCallback(() => navigate('/gallery'), [navigate])
+  const closeGallery = useCallback(() => goBack('/stats'), [goBack])
+
+  // A new history entry, so back returns to the gallery the item came from.
+  // replace: take over the current entry (the photo viewer's) instead.
+  const showInChat = useCallback(
+    (seq: number, replace = false) => {
+      if (replace) {
+        history.replaceState({ inApp: true }, '', `/?seq=${seq}`)
+        setRoute(routeOf())
+      } else navigate(`/?seq=${seq}`)
+      setJump({ seq })
+    },
+    [navigate],
+  )
 
   useEffect(() => {
     api
@@ -100,9 +123,20 @@ function App() {
         firstAt={health.firstAt}
         lastAt={health.lastAt}
         onOpenStats={openStats}
+        jump={jump}
       />
-      {/* Overlays the chat so its scroll position survives the round trip. */}
-      {statsOpen && <StatsPage participants={health.participants} me={me} nameOf={nameOf} onClose={closeStats} />}
+      {/* Overlays stay stacked so each keeps its scroll position on the way back. */}
+      {route !== 'chat' && (
+        <StatsPage
+          participants={health.participants}
+          me={me}
+          nameOf={nameOf}
+          onClose={closeStats}
+          onOpenGallery={openGallery}
+          covered={route === 'media'}
+        />
+      )}
+      {route === 'media' && <GalleryPage me={me} nameOf={nameOf} onClose={closeGallery} onShowInChat={showInChat} />}
     </TimeZoneProvider>
   )
 }

@@ -85,7 +85,11 @@ export const MessageItem = memo(function MessageItem({ m, prev, next, me, nameOf
 
   // Big emoji and real stickers float without a bubble.
   const jumbo = m.type === 'text' && m.body != null && isJumboEmoji(m.body)
-  const stickerSrc = m.type === 'sticker' && m.attachment?.available ? api.mediaUrl(m.attachment.id) : null
+  // Animated .was stickers are Lottie archives, not images; they fall back to a notice.
+  const stickerSrc =
+    m.type === 'sticker' && m.attachment?.available && m.attachment.mimeType?.startsWith('image/')
+      ? api.mediaUrl(m.attachment.id)
+      : null
   if (jumbo || stickerSrc) {
     return (
       <div className={rowClass}>

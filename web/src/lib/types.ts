@@ -131,3 +131,18 @@ export interface Stats {
   types: CountStat[]
   topEmoji: CountStat[]
 }
+
+export type GalleryKind = 'visual' | 'voice' | 'document'
+
+export interface GalleryPage {
+  messages: Message[]
+  total: number
+  nextBefore: number | null
+}
+
+export interface StickerUse {
+  attachment: Attachment
+  count: number
+  lastSeq: number
+  sender: string | null
+}

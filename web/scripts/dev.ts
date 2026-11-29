@@ -3,9 +3,20 @@ import { join } from 'node:path'
 
 const root = join(import.meta.dir, '..', '..')
 
+// Repo-root .env.local (git-ignored) configures the API, e.g. CHAT_MEDIA_ROOT.
+const envFile = Bun.file(join(root, '.env.local'))
+const env: Record<string, string | undefined> = { ...process.env }
+if (await envFile.exists()) {
+  for (const line of (await envFile.text()).split('\n')) {
+    const m = line.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/)
+    if (m) env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2')
+  }
+}
+
 const procs = [
   Bun.spawn(['go', 'run', './api/cmd/chat-api', '--addr', '127.0.0.1:8080'], {
     cwd: root,
+    env,
     stdout: 'inherit',
     stderr: 'inherit',
   }),

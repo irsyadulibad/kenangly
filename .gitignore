@@ -4,6 +4,9 @@ data/*
 !data/.gitkeep
 !data/README.md
 
+# Local config (media path, ...)
+.env.local
+
 # Build output
 bin/
 api/internal/webui/dist/*

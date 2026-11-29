@@ -1,3 +1,7 @@
+# Optional local settings, e.g. CHAT_MEDIA_ROOT=/path/to/media (git-ignored).
+-include .env.local
+export
+
 TXT   ?= chat-exported.txt
 DB    ?= data/chat.db
 MEDIA ?= $(CHAT_MEDIA_ROOT)

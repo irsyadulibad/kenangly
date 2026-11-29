@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { api } from '../../lib/api'
 import { choiceLabel, offsetMinutes, useTimeZone } from '../../lib/timezone'
-import type { PersonStats, Stats } from '../../lib/types'
+import type { Message, PersonStats, Stats } from '../../lib/types'
 import { Icon } from '../Icon'
 import { day, duration, longDay, num, pct } from './format'
 import { Heatmap } from './Heatmap'
@@ -29,9 +29,12 @@ interface Props {
   me: string
   nameOf: (original: string) => string
   onClose: () => void
+  onOpenGallery: () => void
+  /** Another page sits on top; it handles Escape. */
+  covered: boolean
 }
 
-export function StatsPage({ participants, me, nameOf, onClose }: Props) {
+export function StatsPage({ participants, me, nameOf, onClose, onOpenGallery, covered }: Props) {
   const { choice } = useTimeZone()
   const offset = offsetMinutes(choice)
   const [stats, setStats] = useState<Stats | null>(null)
@@ -49,10 +52,11 @@ export function StatsPage({ participants, me, nameOf, onClose }: Props) {
   }, [offset])
 
   useEffect(() => {
+    if (covered) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [onClose, covered])
 
   // "WIB", "WITA", … ; the device choice reads "Perangkat (WIB)" → "WIB".
   const label = choiceLabel(choice)
@@ -80,6 +84,8 @@ export function StatsPage({ participants, me, nameOf, onClose }: Props) {
       {stats && stats.total > 0 && (
         <main className={`stats${stale ? ' is-stale' : ''}`}>
           <Overview s={stats} />
+
+          <MediaCard s={stats} onOpen={onOpenGallery} />
 
           <Card title="Siapa yang paling banyak chat">
             <ShareBar people={orderBy(stats.people, participants)} total={stats.total} nameOf={nameOf} />
@@ -113,6 +119,51 @@ export function StatsPage({ participants, me, nameOf, onClose }: Props) {
         </main>
       )}
     </div>
+  )
+}
+
+/** WhatsApp-style "Media, links and docs" row: counts plus the latest photos. */
+function MediaCard({ s, onOpen }: { s: Stats; onOpen: () => void }) {
+  const [recent, setRecent] = useState<Message[]>([])
+  useEffect(() => {
+    api
+      .gallery('visual')
+      .then((p) => setRecent(p.messages.filter((m) => m.attachment?.available).slice(0, 8)))
+      .catch(() => setRecent([]))
+  }, [])
+
+  const count = (...types: string[]) => s.types.filter((t) => types.includes(t.key)).reduce((n, t) => n + t.count, 0)
+  const parts = [
+    [count('image', 'video'), 'foto & video'],
+    [count('sticker'), 'stiker'],
+    [count('voice', 'audio'), 'voice note'],
+    [count('document', 'contact'), 'dokumen'],
+  ] as const
+
+  return (
+    <button type="button" className="stats-card media-card" onClick={onOpen}>
+      <span className="media-card__head">
+        <span className="media-card__title">Media, stiker & dokumen</span>
+        <span className="media-card__more">Lihat semua ›</span>
+      </span>
+      <span className="media-card__counts">
+        {parts
+          .filter(([n]) => n > 0)
+          .map(([n, label]) => `${num(n)} ${label}`)
+          .join(' · ')}
+      </span>
+      {recent.length > 0 && (
+        <span className="media-card__strip">
+          {recent.map((m) =>
+            m.type === 'video' ? (
+              <video key={m.seq} src={`${api.mediaUrl(m.attachment!.id)}#t=0.1`} preload="metadata" muted playsInline tabIndex={-1} />
+            ) : (
+              <img key={m.seq} src={api.mediaUrl(m.attachment!.id)} alt="" loading="lazy" decoding="async" />
+            ),
+          )}
+        </span>
+      )}
+    </button>
   )
 }
 

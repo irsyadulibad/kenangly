@@ -1,4 +1,4 @@
-import type { Health, MessagePage, SearchPage, SeekResult, Stats } from './types'
+import type { GalleryKind, GalleryPage, Health, MessagePage, SearchPage, SeekResult, Stats, StickerUse } from './types'
 
 async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(path, { signal })
@@ -31,6 +31,14 @@ export const api = {
 
   /** offset: minutes east of UTC used for days, months and hours. */
   stats: (offset: number) => get<Stats>(`/api/stats?offset=${offset}`),
+
+  gallery: (kind: GalleryKind, before?: number) => {
+    const q = new URLSearchParams({ kind })
+    if (before != null) q.set('before', String(before))
+    return get<GalleryPage>(`/api/gallery?${q}`)
+  },
+
+  stickers: () => get<{ stickers: StickerUse[] }>('/api/stickers').then((r) => r.stickers),
 
   mediaUrl: (attachmentId: number) => `/media/${attachmentId}`,
 }

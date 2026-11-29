@@ -34,6 +34,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/search", s.handleSearch)
 	mux.HandleFunc("GET /api/seek", s.handleSeek)
 	mux.HandleFunc("GET /api/stats", s.handleStats)
+	mux.HandleFunc("GET /api/gallery", s.handleGallery)
+	mux.HandleFunc("GET /api/stickers", s.handleStickers)
 	mux.HandleFunc("GET /media/{id}", s.handleMedia)
 	if s.web != nil {
 		mux.Handle("/", spa(s.web))

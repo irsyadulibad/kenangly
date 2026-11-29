@@ -268,3 +268,55 @@ func TestStats(t *testing.T) {
 	}
 	get[map[string]string](t, h, "/api/stats?offset=9999", http.StatusBadRequest)
 }
+
+func TestGallery(t *testing.T) {
+	db := newTestDB(t)
+	mustExec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustExec(`INSERT INTO attachments (id, filename, kind, rel_path, mime_type) VALUES
+		(1, 'IMG-1.jpg', 'image', 'IMG-1.jpg', 'image/jpeg'),
+		(2, 'VID-1.mp4', 'video', NULL, NULL),
+		(3, 'STK-a.webp', 'sticker', 'STK-a.webp', 'image/webp'),
+		(4, 'STK-b.webp', 'sticker', 'STK-b.webp', 'image/webp'),
+		(5, 'PTT-1.opus', 'voice', 'PTT-1.opus', 'audio/ogg')`)
+	msgs := []struct {
+		seq    int
+		sender string
+		typ    string
+		att    any
+	}{
+		{1, "A", "image", 1}, {2, "B", "sticker", 3}, {3, "A", "text", nil}, {4, "B", "video", 2},
+		{5, "A", "sticker", 4}, {6, "B", "sticker", 4}, {7, "A", "voice", 5}, {8, "B", "image", 1},
+	}
+	for _, m := range msgs {
+		mustExec(`INSERT INTO messages (seq, sent_at, sender, type, attachment_id) VALUES (?, '2025-01-01T00:00:00Z', ?, ?, ?)`,
+			m.seq, m.sender, m.typ, m.att)
+	}
+	h := New(db, nil, nil).Handler()
+
+	p := get[GalleryPage](t, h, "/api/gallery?kind=visual&limit=2", http.StatusOK)
+	if p.Total != 3 || len(p.Messages) != 2 || p.Messages[0].Seq != 8 || p.Messages[1].Seq != 4 || p.NextBefore == nil || *p.NextBefore != 4 {
+		t.Fatalf("visual page 1: total=%d seqs=%v next=%v", p.Total, p.Messages, p.NextBefore)
+	}
+	if !p.Messages[0].Attachment.Available || p.Messages[1].Attachment.Available {
+		t.Errorf("available flags wrong: %+v %+v", p.Messages[0].Attachment, p.Messages[1].Attachment)
+	}
+	p = get[GalleryPage](t, h, "/api/gallery?kind=visual&limit=2&before=4", http.StatusOK)
+	if len(p.Messages) != 1 || p.Messages[0].Seq != 1 || p.NextBefore != nil {
+		t.Fatalf("visual page 2: %+v", p)
+	}
+	if p := get[GalleryPage](t, h, "/api/gallery?kind=voice", http.StatusOK); p.Total != 1 || p.Messages[0].Seq != 7 {
+		t.Errorf("voice: %+v", p)
+	}
+	get[map[string]string](t, h, "/api/gallery?kind=sticker", http.StatusBadRequest)
+
+	st := get[struct{ Stickers []StickerUse }](t, h, "/api/stickers", http.StatusOK).Stickers
+	if len(st) != 2 || st[0].Attachment.ID != 4 || st[0].Count != 2 || st[0].LastSeq != 6 || *st[0].Sender != "B" ||
+		st[1].Attachment.ID != 3 || st[1].Count != 1 {
+		t.Errorf("stickers: %+v", st)
+	}
+}

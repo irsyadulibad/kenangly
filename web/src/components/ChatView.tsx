@@ -23,6 +23,8 @@ interface Props {
   firstAt: string | null
   lastAt: string | null
   onOpenStats: () => void
+  /** A message to jump to, requested from outside (a new object each time). */
+  jump: { seq: number } | null
 }
 
 /** ?seq=N opens the chat at that message, so a position can be bookmarked. */
@@ -51,7 +53,7 @@ interface ChatWindow {
   id: number
 }
 
-export function ChatView({ me, participants, onChangeMe, names, nameOf, onChangeName, total, firstAt, lastAt, onOpenStats }: Props) {
+export function ChatView({ me, participants, onChangeMe, names, nameOf, onChangeName, total, firstAt, lastAt, onOpenStats, jump }: Props) {
   const [win, setWin] = useState<ChatWindow | null>(null)
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [loadingNewer, setLoadingNewer] = useState(false)
@@ -82,6 +84,10 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
   }, [])
 
   useEffect(() => open(seqFromUrl()), [open])
+
+  useEffect(() => {
+    if (jump) open(jump.seq)
+  }, [jump, open])
 
   useEffect(() => {
     if (highlight == null) return
