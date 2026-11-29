@@ -5258,7 +5258,9 @@ label.memvideo__item {
   justify-content: center;
   gap: 0.75rem;
   width: 100%;
-  padding: 0.8rem 1.2rem;
+  /* Fixed, so the button keeps its size while it turns into the countdown. */
+  height: 3.85rem;
+  padding: 0 1.2rem;
   border: 0;
   border-radius: 16px;
   background: var(--accent);
@@ -5335,7 +5337,6 @@ label.memvideo__item {
   font-size: 1.05rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  line-height: 2.5rem;
 }
 
 .memvideo__record > span:last-child {
