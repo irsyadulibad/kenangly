@@ -13,10 +13,13 @@ interface Props {
   me: string
   participants: string[]
   onChangeMe: (name: string) => void
+  names: Record<string, string>
+  nameOf: (original: string) => string
+  onChangeName: (original: string, display: string) => void
   total: number
 }
 
-export function ChatView({ me, participants, onChangeMe, total }: Props) {
+export function ChatView({ me, participants, onChangeMe, names, nameOf, onChangeName, total }: Props) {
   const [messages, setMessages] = useState<Message[]>([])
   const [hasOlder, setHasOlder] = useState(true)
   const [loading, setLoading] = useState(false)
@@ -58,16 +61,24 @@ export function ChatView({ me, participants, onChangeMe, total }: Props) {
   // the scroll position stable when older pages are prepended.
   const firstItemIndex = messages[0].seq
   const other = participants.find((p) => p !== me)
+  const otherName = other ? nameOf(other) : undefined
 
   return (
     <div className="chat">
       <header className="chat-header">
-        <div className="avatar">{other?.[0]?.toUpperCase() ?? '?'}</div>
+        <div className="avatar">{otherName ? [...otherName][0].toUpperCase() : '?'}</div>
         <div className="chat-header__text">
-          <strong>{other ?? 'Chat'}</strong>
+          <strong>{otherName ?? 'Chat'}</strong>
           <small>{total.toLocaleString('id-ID')} pesan</small>
         </div>
-        <SettingsMenu me={me} participants={participants} onChangeMe={onChangeMe} />
+        <SettingsMenu
+          me={me}
+          participants={participants}
+          onChangeMe={onChangeMe}
+          names={names}
+          nameOf={nameOf}
+          onChangeName={onChangeName}
+        />
       </header>
 
       <div className="chat-body">
@@ -94,7 +105,7 @@ export function ChatView({ me, participants, onChangeMe, total }: Props) {
           }}
           itemContent={(index, m) => {
             const i = index - firstItemIndex
-            return <MessageItem m={m} prev={messages[i - 1]} next={messages[i + 1]} me={me} />
+            return <MessageItem m={m} prev={messages[i - 1]} next={messages[i + 1]} me={me} nameOf={nameOf} />
           }}
           components={{
             Header: () => (

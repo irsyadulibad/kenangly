@@ -14,6 +14,7 @@ interface Props {
   prev?: Message
   next?: Message
   me: string
+  nameOf: (original: string) => string
 }
 
 function sameGroup(fmt: Formatters, a: Message | undefined, b: Message | undefined) {
@@ -37,7 +38,7 @@ const systemText: Record<string, (who: string) => string> = {
   meta_ai_notice: () => 'Info Meta AI di chat ini',
 }
 
-export const MessageItem = memo(function MessageItem({ m, prev, next, me }: Props) {
+export const MessageItem = memo(function MessageItem({ m, prev, next, me, nameOf }: Props) {
   const { fmt } = useTimeZone()
   const newDay = !prev || fmt.dayKey(prev.sentAt) !== fmt.dayKey(m.sentAt)
   const separator = newDay && (
@@ -47,7 +48,7 @@ export const MessageItem = memo(function MessageItem({ m, prev, next, me }: Prop
   )
 
   if (m.type === 'system') {
-    const who = m.actor === me ? 'Kamu' : (m.actor ?? 'Seseorang')
+    const who = m.actor === me ? 'Kamu' : m.actor ? nameOf(m.actor) : 'Seseorang'
     const text = (m.event && systemText[m.event]?.(who)) ?? m.body ?? ''
     return (
       <div className="row">
@@ -157,7 +158,7 @@ export const MessageItem = memo(function MessageItem({ m, prev, next, me }: Prop
     <div className={rowClass}>
       {separator}
       <div className={`bubble bubble--${side}${m.type !== 'text' ? ` bubble--${m.type}` : ''}`}>
-        {first && !mine && <span className="sender">{m.sender}</span>}
+        {first && !mine && <span className="sender">{nameOf(m.sender!)}</span>}
         {content}
       </div>
     </div>

@@ -6,6 +6,9 @@ interface Props {
   me: string
   participants: string[]
   onChangeMe: (name: string) => void
+  names: Record<string, string>
+  nameOf: (original: string) => string
+  onChangeName: (original: string, display: string) => void
 }
 
 function Segmented<T extends string>({
@@ -39,7 +42,7 @@ function Segmented<T extends string>({
   )
 }
 
-export function SettingsMenu({ me, participants, onChangeMe }: Props) {
+export function SettingsMenu({ me, participants, onChangeMe, names, nameOf, onChangeName }: Props) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const { choice, setChoice } = useTimeZone()
@@ -82,11 +85,31 @@ export function SettingsMenu({ me, participants, onChangeMe }: Props) {
           <Segmented
             label="Lihat sebagai"
             value={me}
-            options={participants.map((p) => ({ value: p, label: p }))}
+            options={participants.map((p) => ({ value: p, label: nameOf(p) }))}
             onChange={onChangeMe}
           />
           <Segmented label="Zona waktu" value={choice} options={tzOptions} onChange={setChoice} />
           {choice === 'device' && deviceOption && <p className="settings__hint">{deviceOption.label}</p>}
+
+          <fieldset className="segmented">
+            <legend>Nama tampilan</legend>
+            <div className="name-fields">
+              {participants.map((p) => (
+                <label key={p} className="name-field">
+                  <span>{p}</span>
+                  <input
+                    type="text"
+                    value={names[p] ?? ''}
+                    placeholder={p}
+                    maxLength={30}
+                    autoComplete="off"
+                    onChange={(e) => onChangeName(p, e.target.value)}
+                  />
+                </label>
+              ))}
+            </div>
+            <p className="settings__hint">Kosongkan untuk memakai nama asli dari ekspor.</p>
+          </fieldset>
         </div>
       )}
     </div>

@@ -217,6 +217,48 @@ body {
   font-weight: 600;
 }
 
+.name-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.name-field {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+}
+
+.name-field span {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name-field input {
+  min-width: 0;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--header-border);
+  border-radius: 8px;
+  background: var(--placeholder);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem; /* < 16px makes iOS Safari zoom in on focus */
+}
+
+.name-field input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+  border-color: transparent;
+}
+
+.segmented .settings__hint {
+  margin: 0.4rem 0 0;
+}
+
 .settings__hint {
   margin: -0.5rem 0 0;
   color: var(--muted);
