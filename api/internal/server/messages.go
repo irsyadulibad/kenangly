@@ -1,9 +1,12 @@
 package server
 
 import (
+	"context"
 	"database/sql"
 	"errors"
+	"math"
 	"net/http"
+	"slices"
 	"strconv"
 )
 
@@ -52,6 +55,7 @@ const (
 //	GET /api/messages                 → newest page
 //	GET /api/messages?before=SEQ      → older than SEQ
 //	GET /api/messages?after=SEQ       → newer than SEQ
+//	GET /api/messages?around=SEQ      → window centred on SEQ (inclusive)
 //
 // Messages are always returned in ascending seq order.
 func (s *Server) handleMessages(w http.ResponseWriter, r *http.Request) {
@@ -69,38 +73,77 @@ func (s *Server) handleMessages(w http.ResponseWriter, r *http.Request) {
 
 	before, errB := optInt(q.Get("before"))
 	after, errA := optInt(q.Get("after"))
-	if errB != nil || errA != nil || (before != nil && after != nil) {
-		writeError(w, http.StatusBadRequest, errors.New("use either before or after, as an integer seq"))
+	around, errR := optInt(q.Get("around"))
+	set := 0
+	for _, p := range []*int64{before, after, around} {
+		if p != nil {
+			set++
+		}
+	}
+	if errB != nil || errA != nil || errR != nil || set > 1 {
+		writeError(w, http.StatusBadRequest, errors.New("use one of before, after or around, as an integer seq"))
 		return
 	}
 
-	// Fetch one extra row to know whether more exist in the paging direction.
 	var (
-		where = "1"
-		order = "DESC"
-		args  []any
+		page MessagePage
+		err  error
 	)
 	switch {
 	case before != nil:
-		where, args = "m.seq < ?", []any{*before}
+		page.Messages, page.HasOlder, err = s.older(r.Context(), *before, limit)
+		page.HasNewer = true
 	case after != nil:
-		where, order, args = "m.seq > ?", "ASC", []any{*after}
+		page.Messages, page.HasNewer, err = s.newer(r.Context(), *after, limit)
+		page.HasOlder = true
+	case around != nil:
+		// Up to half the window before the target, the target and the rest after.
+		var older, newer []Message
+		older, page.HasOlder, err = s.older(r.Context(), *around, limit/2)
+		if err == nil {
+			newer, page.HasNewer, err = s.newer(r.Context(), *around-1, limit-len(older))
+		}
+		page.Messages = append(older, newer...)
+	default:
+		page.Messages, page.HasOlder, err = s.older(r.Context(), math.MaxInt64, limit)
 	}
-	args = append(args, limit+1)
-
-	rows, err := s.db.QueryContext(r.Context(), `
-		SELECT m.seq, m.sent_at, m.sender, m.type, m.body,
-		       m.is_edited, m.is_omitted, m.is_view_once,
-		       m.latitude, m.longitude, m.event, m.actor,
-		       a.id, a.filename, a.kind, a.mime_type, a.size_bytes, a.rel_path IS NOT NULL
-		FROM messages m
-		LEFT JOIN attachments a ON a.id = m.attachment_id
-		WHERE `+where+`
-		ORDER BY m.seq `+order+`
-		LIMIT ?`, args...)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
+	}
+	writeJSON(w, http.StatusOK, page)
+}
+
+const selectMessages = `
+	SELECT m.seq, m.sent_at, m.sender, m.type, m.body,
+	       m.is_edited, m.is_omitted, m.is_view_once,
+	       m.latitude, m.longitude, m.event, m.actor,
+	       a.id, a.filename, a.kind, a.mime_type, a.size_bytes, a.rel_path IS NOT NULL
+	FROM messages m
+	LEFT JOIN attachments a ON a.id = m.attachment_id`
+
+// older returns up to limit messages with seq < before, ascending, and
+// whether even older ones exist.
+func (s *Server) older(ctx context.Context, before int64, limit int) ([]Message, bool, error) {
+	msgs, more, err := s.queryMessages(ctx, selectMessages+` WHERE m.seq < ? ORDER BY m.seq DESC LIMIT ?`, before, limit)
+	slices.Reverse(msgs)
+	return msgs, more, err
+}
+
+// newer returns up to limit messages with seq > after, ascending, and whether
+// even newer ones exist.
+func (s *Server) newer(ctx context.Context, after int64, limit int) ([]Message, bool, error) {
+	return s.queryMessages(ctx, selectMessages+` WHERE m.seq > ? ORDER BY m.seq ASC LIMIT ?`, after, limit)
+}
+
+// queryMessages runs query with limit+1 rows to learn whether more exist.
+func (s *Server) queryMessages(ctx context.Context, query string, cursor int64, limit int) ([]Message, bool, error) {
+	if limit <= 0 {
+		return []Message{}, false, nil
+	}
+	rows, err := s.db.QueryContext(ctx, query, cursor, limit+1)
+	if err != nil {
+		return nil, false, err
 	}
 	defer rows.Close()
 
@@ -108,35 +151,17 @@ func (s *Server) handleMessages(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		m, err := scanMessage(rows)
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, err)
-			return
+			return nil, false, err
 		}
 		msgs = append(msgs, m)
 	}
 	if err := rows.Err(); err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
+		return nil, false, err
 	}
-
-	more := len(msgs) > limit
-	if more {
-		msgs = msgs[:limit]
+	if len(msgs) > limit {
+		return msgs[:limit], true, nil
 	}
-
-	page := MessagePage{}
-	if order == "DESC" {
-		for i, j := 0, len(msgs)-1; i < j; i, j = i+1, j-1 {
-			msgs[i], msgs[j] = msgs[j], msgs[i]
-		}
-		page.HasOlder = more
-		page.HasNewer = before != nil
-	} else {
-		page.HasNewer = more
-		page.HasOlder = true
-	}
-	page.Messages = msgs
-
-	writeJSON(w, http.StatusOK, page)
+	return msgs, false, nil
 }
 
 func scanMessage(rows *sql.Rows) (Message, error) {

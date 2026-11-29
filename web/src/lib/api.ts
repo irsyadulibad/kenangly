@@ -1,7 +1,7 @@
-import type { Health, MessagePage } from './types'
+import type { Health, MessagePage, SearchPage } from './types'
 
-async function get<T>(path: string): Promise<T> {
-  const res = await fetch(path)
+async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(path, { signal })
   if (!res.ok) {
     const body = await res.json().catch(() => null)
     throw new Error(body?.error ?? `${res.status} ${res.statusText}`)
@@ -12,11 +12,18 @@ async function get<T>(path: string): Promise<T> {
 export const api = {
   health: () => get<Health>('/api/health'),
 
-  messages: (cursor?: { before?: number; after?: number }, limit = 100) => {
+  /** Newest page, or older/newer than a seq, or a window centred on one. */
+  messages: (cursor?: { before?: number; after?: number; around?: number }, limit = 100) => {
     const q = new URLSearchParams({ limit: String(limit) })
-    if (cursor?.before != null) q.set('before', String(cursor.before))
-    if (cursor?.after != null) q.set('after', String(cursor.after))
+    for (const [k, v] of Object.entries(cursor ?? {})) if (v != null) q.set(k, String(v))
     return get<MessagePage>(`/api/messages?${q}`)
+  },
+
+  search: (text: string, opts: { sender?: string; before?: number; signal?: AbortSignal } = {}) => {
+    const q = new URLSearchParams({ q: text })
+    if (opts.sender) q.set('sender', opts.sender)
+    if (opts.before != null) q.set('before', String(opts.before))
+    return get<SearchPage>(`/api/search?${q}`, opts.signal)
   },
 
   mediaUrl: (attachmentId: number) => `/media/${attachmentId}`,

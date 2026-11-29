@@ -63,6 +63,7 @@ body {
 /* ---------- layout ---------- */
 
 .chat {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100dvh;
@@ -116,9 +117,15 @@ body {
   font-weight: 600;
 }
 
+.chat-header__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+
 .settings {
   position: relative;
-  margin-left: auto;
 }
 
 .icon-button {
@@ -649,4 +656,190 @@ a.card:hover {
   opacity: 1;
   transform: none;
   pointer-events: auto;
+}
+
+/* ---------- jump highlight ---------- */
+
+.row--highlight {
+  animation: row-flash 2.4s ease-out;
+}
+
+@keyframes row-flash {
+  0%,
+  35% {
+    background: rgb(0 168 132 / 0.22);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+/* ---------- search ---------- */
+
+.search {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  background: var(--header);
+  animation: search-in 0.16s ease-out;
+}
+
+.search[hidden] {
+  display: none;
+}
+
+@keyframes search-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.search__bar {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.6rem 0.5rem;
+  padding-top: max(0.6rem, env(safe-area-inset-top));
+  border-bottom: 1px solid var(--header-border);
+}
+
+.search__bar input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 0.85rem;
+  border: 0;
+  border-radius: 20px;
+  background: var(--placeholder);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem; /* < 16px makes iOS Safari zoom in on focus */
+  outline: none;
+}
+
+.search__bar input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.search__bar input:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.search__filters {
+  display: flex;
+  gap: 0.4rem;
+  padding: 0.6rem 1rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.chip {
+  flex-shrink: 0;
+  padding: 0.35rem 0.85rem;
+  border: 1px solid var(--header-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.chip[aria-pressed='true'] {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.search__results {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.search__status {
+  margin: 0;
+  padding: 0.5rem 1rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.search-hit {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  width: 100%;
+  padding: 0.7rem 1rem;
+  border: 0;
+  border-bottom: 1px solid var(--header-border);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.search-hit:hover,
+.search-hit:focus-visible {
+  background: var(--placeholder);
+  outline: none;
+}
+
+.search-hit.is-active {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.search-hit__top {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.85rem;
+}
+
+.search-hit__top time {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.search-hit__text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.35;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.search-hit__text mark {
+  background: transparent;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.search__more {
+  display: block;
+  margin: 0.75rem auto 1rem;
+  padding: 0.5rem 1.2rem;
+  border: 1px solid var(--header-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.search__more:disabled {
+  color: var(--muted);
+  cursor: default;
 }

@@ -15,6 +15,8 @@ export interface Formatters {
   time: (sentAt: string) => string
   /** "Hari ini", "Kemarin" or "Senin, 24 November 2026" */
   dayLabel: (sentAt: string) => string
+  /** Compact date for lists: "21.17" today, "Kemarin", else "24/11/26" */
+  listDate: (sentAt: string) => string
 }
 
 /** timeZone undefined → the device's timezone. */
@@ -29,18 +31,33 @@ export function makeFormatters(timeZone: string | undefined): Formatters {
     year: 'numeric',
   })
 
+  const shortFmt = new Intl.DateTimeFormat('id-ID', { timeZone, day: '2-digit', month: '2-digit', year: '2-digit' })
+
   const keyOf = (d: Date) => keyFmt.format(d)
   const dayKey = (sentAt: string) => keyOf(parseSentAt(sentAt))
+  const relativeDay = (sentAt: string) => {
+    const key = dayKey(sentAt)
+    const now = new Date()
+    if (key === keyOf(now)) return 'today'
+    if (key === keyOf(new Date(now.getTime() - 86_400_000))) return 'yesterday'
+    return null
+  }
+  const time = (sentAt: string) => timeFmt.format(parseSentAt(sentAt))
 
   return {
     dayKey,
-    time: (sentAt) => timeFmt.format(parseSentAt(sentAt)),
+    time,
     dayLabel: (sentAt) => {
-      const key = dayKey(sentAt)
-      const now = new Date()
-      if (key === keyOf(now)) return 'Hari ini'
-      if (key === keyOf(new Date(now.getTime() - 86_400_000))) return 'Kemarin'
+      const rel = relativeDay(sentAt)
+      if (rel === 'today') return 'Hari ini'
+      if (rel === 'yesterday') return 'Kemarin'
       return dateFmt.format(parseSentAt(sentAt))
+    },
+    listDate: (sentAt) => {
+      const rel = relativeDay(sentAt)
+      if (rel === 'today') return time(sentAt)
+      if (rel === 'yesterday') return 'Kemarin'
+      return shortFmt.format(parseSentAt(sentAt))
     },
   }
 }

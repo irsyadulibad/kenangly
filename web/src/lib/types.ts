@@ -47,6 +47,22 @@ export interface MessagePage {
   hasNewer: boolean
 }
 
+export interface SearchHit {
+  seq: number
+  sentAt: string
+  sender: string | null
+  type: MessageType
+  /** Matches are wrapped in \u0002 … \u0003. */
+  snippet: string
+}
+
+export interface SearchPage {
+  hits: SearchHit[]
+  total: number
+  /** Pass as `before` to get older hits; null when there are none. */
+  nextBefore: number | null
+}
+
 export interface Health {
   ok: boolean
   messages: number

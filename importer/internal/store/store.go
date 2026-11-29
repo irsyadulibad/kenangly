@@ -52,9 +52,14 @@ func BeginImport(ctx context.Context, db *sql.DB) (*Importer, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM messages`); err != nil {
-		tx.Rollback()
-		return nil, err
+	for _, q := range []string{
+		`INSERT INTO messages_fts(messages_fts) VALUES('delete-all')`,
+		`DELETE FROM messages`,
+	} {
+		if _, err := tx.ExecContext(ctx, q); err != nil {
+			tx.Rollback()
+			return nil, err
+		}
 	}
 
 	insMsg, err := tx.PrepareContext(ctx, `
@@ -120,8 +125,23 @@ func (im *Importer) Add(ctx context.Context, m parser.Message) error {
 	return nil
 }
 
-// Commit finishes the import.
-func (im *Importer) Commit() error { return im.tx.Commit() }
+// Commit builds the search index and finishes the import.
+func (im *Importer) Commit(ctx context.Context) error {
+	// Only messages people wrote are searchable: text and media captions, not
+	// system notices or location URLs.
+	for _, q := range []string{
+		`INSERT INTO messages_fts(rowid, body)
+		 SELECT id, body FROM messages
+		 WHERE body IS NOT NULL AND type NOT IN ('system', 'location')`,
+		`INSERT INTO messages_fts(messages_fts) VALUES('optimize')`,
+	} {
+		if _, err := im.tx.ExecContext(ctx, q); err != nil {
+			im.tx.Rollback()
+			return fmt.Errorf("build search index: %w", err)
+		}
+	}
+	return im.tx.Commit()
+}
 
 // Rollback aborts the import.
 func (im *Importer) Rollback() error { return im.tx.Rollback() }

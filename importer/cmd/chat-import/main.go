@@ -88,7 +88,7 @@ func runImport(ctx context.Context, args []string) error {
 		im.Rollback()
 		return err
 	}
-	if err := im.Commit(); err != nil {
+	if err := im.Commit(ctx); err != nil {
 		return err
 	}
 

@@ -32,3 +32,12 @@ CREATE INDEX IF NOT EXISTS idx_messages_sent_at ON messages(sent_at);
 CREATE INDEX IF NOT EXISTS idx_messages_type ON messages(type);
 CREATE INDEX IF NOT EXISTS idx_messages_sender ON messages(sender);
 CREATE INDEX IF NOT EXISTS idx_messages_attachment ON messages(attachment_id);
+
+-- Full-text index over message text and captions. External content: the text
+-- lives in messages.body and is only indexed here; filled by the importer.
+CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
+  body,
+  content = 'messages',
+  content_rowid = 'id',
+  tokenize = 'unicode61 remove_diacritics 2'
+);

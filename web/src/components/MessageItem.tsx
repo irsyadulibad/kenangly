@@ -15,6 +15,8 @@ interface Props {
   next?: Message
   me: string
   nameOf: (original: string) => string
+  /** Flash the row, e.g. after jumping to it from search. */
+  highlight?: boolean
 }
 
 function sameGroup(fmt: Formatters, a: Message | undefined, b: Message | undefined) {
@@ -38,7 +40,7 @@ const systemText: Record<string, (who: string) => string> = {
   meta_ai_notice: () => 'Info Meta AI di chat ini',
 }
 
-export const MessageItem = memo(function MessageItem({ m, prev, next, me, nameOf }: Props) {
+export const MessageItem = memo(function MessageItem({ m, prev, next, me, nameOf, highlight }: Props) {
   const { fmt } = useTimeZone()
   const newDay = !prev || fmt.dayKey(prev.sentAt) !== fmt.dayKey(m.sentAt)
   const separator = newDay && (
@@ -51,7 +53,7 @@ export const MessageItem = memo(function MessageItem({ m, prev, next, me, nameOf
     const who = m.actor === me ? 'Kamu' : m.actor ? nameOf(m.actor) : 'Seseorang'
     const text = (m.event && systemText[m.event]?.(who)) ?? m.body ?? ''
     return (
-      <div className="row">
+      <div className={`row${highlight ? ' row--highlight' : ''}`}>
         {separator}
         <div className="system-pill" title={m.body ?? undefined}>
           {text} · {fmt.time(m.sentAt)}
@@ -64,7 +66,7 @@ export const MessageItem = memo(function MessageItem({ m, prev, next, me, nameOf
   const first = !sameGroup(fmt, prev, m)
   const last = !sameGroup(fmt, m, next)
   const side = mine ? 'out' : 'in'
-  const rowClass = `row row--${side}${first ? ' row--first' : ''}${last ? ' row--last' : ''}`
+  const rowClass = `row row--${side}${first ? ' row--first' : ''}${last ? ' row--last' : ''}${highlight ? ' row--highlight' : ''}`
 
   const metaInner = (
     <>
