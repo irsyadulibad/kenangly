@@ -535,16 +535,17 @@ export function MemoryVideoPage({ participants, me, nameOf, onClose }: Props) {
                 </svg>
               )}
               <span className="memvideo__dot" />
-              <span>
-                {recording ? `Merekam… ${Math.round(progress * 100)}%` : 'Rekam video'}
-                <small>
-                  {recording
-                    ? `sisa ${Math.max(0, Math.ceil(duration * (1 - progress)))} detik`
-                    : duration
-                      ? `${Math.round(duration)} detik`
-                      : 'Menyiapkan…'}
-                </small>
-              </span>
+              {recording ? (
+                // Just the seconds left, counting down; the outline shows the rest.
+                <span className="memvideo__countdown" aria-live="off">
+                  {Math.max(0, Math.ceil(duration * (1 - progress)))} detik
+                </span>
+              ) : (
+                <span>
+                  Rekam video
+                  <small>{duration ? `${Math.round(duration)} detik` : 'Menyiapkan…'}</small>
+                </span>
+              )}
             </button>
           ) : (
             <p className="memories__empty">Browser ini belum bisa merekam video dari halaman. Coba Chrome atau Safari terbaru.</p>

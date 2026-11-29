@@ -5331,9 +5331,11 @@ label.memvideo__item {
   animation: rec-blink 1s infinite;
 }
 
-.memvideo__record.is-recording small {
-  color: var(--muted);
-  opacity: 1;
+.memvideo__countdown {
+  font-size: 1.05rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 2.5rem;
 }
 
 .memvideo__record > span:last-child {
