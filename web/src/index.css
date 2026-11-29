@@ -3616,6 +3616,7 @@ a.file-row__name:hover {
 .memories__section {
   display: grid;
   gap: 0.6rem;
+  margin-top: 0.5rem;
 }
 
 .memories__row {
@@ -3623,7 +3624,8 @@ a.file-row__name:hover {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.5rem 0.25rem 0;
+  min-height: 2.25rem;
+  padding: 0 0.25rem;
 }
 
 .memories__row h2 {
@@ -3632,105 +3634,371 @@ a.file-row__name:hover {
   font-weight: 650;
 }
 
-.memories__date {
+/* hero */
+
+.memories__hero {
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  color: var(--accent);
-  font-size: 0.85rem;
-  font-weight: 500;
+  display: grid;
+  justify-items: start;
+  gap: 0.15rem;
+  padding: 1.25rem;
+  border-radius: 18px;
+  background:
+    radial-gradient(120% 120% at 100% 0, rgb(255 154 139 / 0.28), transparent 55%),
+    radial-gradient(90% 90% at 0 100%, rgb(124 58 237 / 0.18), transparent 60%),
+    var(--header);
+  box-shadow: var(--shadow);
 }
 
-/* The native picker sits invisibly over the label so tapping it opens. */
-.memories__date input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  opacity: 0;
+.memories__kicker {
+  color: #e5427a;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.memories__date-title {
+  margin: 0;
+  font-size: clamp(2rem, 7vw, 2.6rem);
+  font-weight: 750;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.memories__lead {
+  margin: 0.1rem 0 0.75rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.memories__hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.memories__picker {
+  position: relative;
+}
+
+/* The calendar opens from the left edge of its button here. */
+.memories__picker .datepicker {
+  right: auto;
+  left: 0;
+  transform-origin: top left;
+}
+
+.memories__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.95rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
   cursor: pointer;
+}
+
+.memories__btn--ghost {
+  border: 1px solid var(--header-border);
+  background: var(--header);
+  color: var(--accent);
+}
+
+.memories__btn:disabled {
+  opacity: 0.6;
 }
 
 .memories__empty {
   margin: 0;
-  padding: 0.25rem 0.25rem 0.5rem;
+  padding: 0.25rem;
   color: var(--muted);
   font-size: 0.85rem;
 }
 
-.memories__roll,
-.memories__reset {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.35rem 0.8rem;
-  border: 1px solid var(--header-border);
-  border-radius: 999px;
-  background: var(--header);
+.memories__none {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  padding: 1rem;
+  border: 1px dashed var(--header-border);
+  border-radius: 14px;
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.memories__none svg {
+  flex-shrink: 0;
   color: var(--accent);
-  font: inherit;
-  font-size: 0.85rem;
-  font-weight: 500;
-  cursor: pointer;
 }
 
-.memories__reset {
-  justify-self: start;
-}
+/* timeline: a line on the left with the year beside each card */
 
-.memories__roll:disabled {
-  opacity: 0.6;
-}
-
-.memory {
+.memories__timeline {
+  position: relative;
   display: grid;
-  gap: 0.75rem;
+  gap: 1rem;
+  margin: 0.25rem 0 0;
+  padding: 0 0 0 1.4rem;
+  list-style: none;
 }
 
-.memory__head {
+.memories__timeline::before {
+  content: '';
+  position: absolute;
+  top: 0.6rem;
+  bottom: 0.6rem;
+  left: 0.4rem;
+  width: 2px;
+  border-radius: 2px;
+  background: linear-gradient(var(--accent), color-mix(in srgb, var(--accent) 15%, transparent));
+}
+
+.memories__entry {
+  position: relative;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.memories__entry::before {
+  content: '';
+  position: absolute;
+  top: 0.3rem;
+  left: calc(-1.4rem + 0.4rem - 5px);
+  width: 12px;
+  height: 12px;
+  border: 3px solid var(--bg);
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.memories__year {
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* random */
+
+.memories__dice {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  width: 100%;
+  padding: 1.1rem;
+  border: 1.5px dashed color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--accent) 6%, var(--header));
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform 0.15s,
+    border-color 0.15s;
+}
+
+.memories__dice:hover {
+  border-color: var(--accent);
+}
+
+.memories__dice:active {
+  transform: scale(0.99);
+}
+
+.memories__dice:disabled .memories__dice-icon {
+  animation: dice-spin 0.6s linear infinite;
+}
+
+@keyframes dice-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.memories__dice-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.memories__dice-text {
   display: grid;
   gap: 0.15rem;
 }
 
-.memory__title {
-  font-size: 1.15rem;
+.memories__dice-text strong {
+  font-size: 1rem;
   font-weight: 650;
 }
 
-.memory__sub,
-.memory__counts {
+.memories__dice-text small {
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+/* memory card */
+
+.memory {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.memory--special {
+  background:
+    radial-gradient(100% 80% at 100% 0, rgb(250 204 21 / 0.16), transparent 60%),
+    var(--header);
+}
+
+.memory__head {
+  display: grid;
+  justify-items: start;
+  gap: 0.1rem;
+}
+
+.memory__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-bottom: 0.35rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: rgb(250 204 21 / 0.18);
+  color: #b45309;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+@media (prefers-color-scheme: dark) {
+  .memory__badge {
+    color: #fcd34d;
+  }
+}
+
+.memory__title {
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.memory__sub {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.memory__sub strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.memory__share {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.memory__bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.memory__legend {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
   color: var(--muted);
   font-size: 0.8rem;
 }
 
-.memory__counts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.2rem 0.9rem;
-  margin-top: 0.15rem;
-}
-
-.memory__counts span {
+.memory__legend span {
   display: inline-flex;
   align-items: center;
+  gap: 0.3rem;
 }
 
+.memory__legend b {
+  color: var(--text);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.memory__legend small {
+  font-size: 0.72rem;
+}
+
+.memory__legend .key {
+  margin-right: 0;
+}
+
+/* photo collage: 1 wide, 2 side by side, 3 = one tall + two, 4 = grid */
+
 .memory__media {
-  display: flex;
-  gap: 3px;
-  margin: 0 -1rem;
-  padding: 0 1rem;
-  overflow-x: auto;
-  scrollbar-width: none;
+  display: grid;
+  gap: 4px;
+  height: 180px;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.memory__media--1 {
+  grid-template-columns: 1fr;
+  height: 200px;
+}
+
+.memory__media--2 {
+  grid-template-columns: 1fr 1fr;
+}
+
+.memory__media--3 {
+  grid-template-columns: 2fr 1fr;
+  grid-template-rows: 1fr 1fr;
+}
+
+.memory__media--3 .memory__thumb:first-child {
+  grid-row: 1 / span 2;
+}
+
+.memory__media--4 {
+  grid-template-columns: 2fr 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+}
+
+.memory__media--4 .memory__thumb:first-child {
+  grid-row: 1 / span 2;
+}
+
+.memory__media--4 .memory__thumb:nth-child(4) {
+  grid-column: 2 / span 2;
+}
+
+@media (min-width: 40rem) {
+  .memory__media {
+    height: 220px;
+  }
 }
 
 .memory__thumb {
   position: relative;
-  flex: 0 0 auto;
-  width: 104px;
-  height: 104px;
+  min-width: 0;
+  min-height: 0;
   padding: 0;
   border: 0;
-  border-radius: 8px;
   overflow: hidden;
   background: var(--placeholder);
   cursor: pointer;
@@ -3741,6 +4009,13 @@ a.file-row__name:hover {
   height: 100%;
   object-fit: cover;
   pointer-events: none;
+  transition: transform 0.25s ease;
+}
+
+@media (hover: hover) {
+  .memory__thumb:hover :is(img, video) {
+    transform: scale(1.04);
+  }
 }
 
 .memory__play {
@@ -3748,13 +4023,24 @@ a.file-row__name:hover {
   inset: 0;
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   margin: auto;
   padding-left: 2px;
   border-radius: 50%;
-  background: rgb(0 0 0 / 0.45);
+  background: rgb(0 0 0 / 0.5);
   color: #fff;
+}
+
+.memory__more {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.5);
+  color: #fff;
+  font-size: 1.3rem;
+  font-weight: 700;
 }
 
 .memory__lines {
@@ -3762,8 +4048,8 @@ a.file-row__name:hover {
   flex-direction: column;
   gap: 4px;
   margin: 0;
-  padding: 0.6rem;
-  border-radius: 10px;
+  padding: 0.7rem;
+  border-radius: 12px;
   list-style: none;
   background-color: var(--bg);
   background-image: radial-gradient(var(--bg-dot) 1px, transparent 1px);
@@ -3796,6 +4082,11 @@ a.file-row__name:hover {
   text-align: left;
   overflow-wrap: anywhere;
   cursor: pointer;
+  transition: filter 0.15s;
+}
+
+.memory__lines button:hover {
+  filter: brightness(1.06);
 }
 
 .memory__lines .is-out button {
@@ -3824,16 +4115,42 @@ a.file-row__name:hover {
   color: var(--out-meta);
 }
 
-.memory__open {
-  justify-self: start;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--accent);
+.memory__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.memory__open,
+.memory__video {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.6rem 0.9rem;
+  border-radius: 12px;
   font: inherit;
-  font-size: 0.875rem;
-  font-weight: 600;
+  font-size: 0.85rem;
+  font-weight: 650;
+  white-space: nowrap;
   cursor: pointer;
+  transition: filter 0.15s;
+}
+
+.memory__open {
+  border: 1px solid var(--header-border);
+  background: var(--placeholder);
+  color: var(--text);
+}
+
+.memory__video {
+  border: 0;
+  background: linear-gradient(120deg, #ff6a88, #c3428d 60%, #7c3aed);
+  color: #fff;
+}
+
+:is(.memory__open, .memory__video):hover {
+  filter: brightness(1.08);
 }
 
 /* ---------- wrapped ---------- */
@@ -4126,29 +4443,6 @@ a.file-row__name:hover {
 }
 
 /* ---------- memory video ---------- */
-
-.memory__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.6rem;
-}
-
-.memory__video {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.4rem 0.85rem;
-  border: 0;
-  border-radius: 999px;
-  background: linear-gradient(120deg, #ff6a88, #c3428d 60%, #7c3aed);
-  color: #fff;
-  font: inherit;
-  font-size: 0.8rem;
-  font-weight: 700;
-  cursor: pointer;
-}
 
 .memvideo__layout {
   --stage-w: min(340px, calc((100dvh - 10rem) * 9 / 16));

@@ -6,6 +6,7 @@ import { offsetMinutes, useTimeZone } from '../../lib/timezone'
 import type { Memory, Message } from '../../lib/types'
 import { Lightbox } from '../gallery/Lightbox'
 import { useViewer } from '../gallery/useViewer'
+import { DatePicker } from '../DatePicker'
 import { Icon } from '../Icon'
 import { MemoryCard } from './MemoryCard'
 
@@ -38,6 +39,20 @@ export function MemoriesPage({ participants, me, nameOf, firstAt, onClose, onSho
   const [error, setError] = useState<string | null>(null)
   const viewer = useViewer()
   const [viewerItems, setViewerItems] = useState<Message[]>([])
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [daily, setDaily] = useState<{ offset: number; counts: Record<string, number> } | null>(null)
+
+  const openPicker = () => {
+    if (pickerOpen) return setPickerOpen(false)
+    setPickerOpen(true)
+    // Shade the calendar by activity; the stats endpoint caches per offset.
+    if (daily?.offset !== offset) {
+      api
+        .stats(offset)
+        .then((st) => setDaily({ offset, counts: st.daily }))
+        .catch(() => {})
+    }
+  }
 
   useEffect(() => {
     let live = true
@@ -78,11 +93,12 @@ export function MemoriesPage({ participants, me, nameOf, firstAt, onClose, onSho
 
   const yearsLabel = (day: string) => relativeDay(day, today)
 
-  const card = (m: Memory, title: string) => (
+  const card = (m: Memory, title: string, badge?: string) => (
     <MemoryCard
       key={`${title}-${m.day}`}
       memory={m}
       title={title}
+      badge={badge}
       participants={participants}
       me={me}
       nameOf={nameOf}
@@ -96,6 +112,9 @@ export function MemoriesPage({ participants, me, nameOf, firstAt, onClose, onSho
   )
 
   const isToday = date === today
+  const firstKey = firstAt ? fmt.dayKey(firstAt) : null
+  const count = onThisDay?.length ?? 0
+
   return (
     <div className="stats-page memories">
       <header className="stats-page__bar">
@@ -104,46 +123,97 @@ export function MemoriesPage({ participants, me, nameOf, firstAt, onClose, onSho
         </button>
         <div className="chat-header__text">
           <strong>Kenangan</strong>
-          <small>{isToday ? `Hari ini, ${dayMonth(today)}` : dayMonth(date)} di tahun-tahun sebelumnya</small>
+          <small>Hari yang sama di tahun-tahun sebelumnya</small>
         </div>
       </header>
 
       <main className="stats">
-        <section className="memories__section">
-          <div className="memories__row">
-            <h2>{isToday ? 'Hari ini dulu' : `${dayMonth(date)} dulu`}</h2>
-            <label className="memories__date">
-              <span>Tanggal lain</span>
-              <input type="date" value={date} max={today} onChange={(e) => e.target.value && setDate(e.target.value)} />
-            </label>
+        <section className="memories__hero">
+          <span className="memories__kicker">{isToday ? 'Hari ini' : 'Tanggal pilihan'}</span>
+          <h2 className="memories__date-title">{dayMonth(date)}</h2>
+          <p className="memories__lead">
+            {!onThisDay
+              ? 'Mencari kenangan…'
+              : count
+                ? `${count} kenangan dari tahun-tahun sebelumnya`
+                : 'Belum ada kenangan di tanggal ini'}
+          </p>
+          <div className="memories__hero-actions">
+            <span className="memories__picker">
+              <button type="button" className="memories__btn" onClick={openPicker} onPointerDown={(e) => pickerOpen && e.stopPropagation()} aria-expanded={pickerOpen}>
+                <Icon name="calendar" size={16} />
+                Pilih tanggal
+              </button>
+              {pickerOpen && firstKey && (
+                <DatePicker
+                  value={date}
+                  min={firstKey}
+                  max={today}
+                  daily={daily?.offset === offset ? daily.counts : null}
+                  onPick={(d) => {
+                    setDate(d)
+                    setPickerOpen(false)
+                  }}
+                  onLatest={() => {
+                    setDate(today)
+                    setPickerOpen(false)
+                  }}
+                  onClose={() => setPickerOpen(false)}
+                />
+              )}
+            </span>
+            {!isToday && (
+              <button type="button" className="memories__btn memories__btn--ghost" onClick={() => setDate(today)}>
+                Hari ini
+              </button>
+            )}
           </div>
-          {error && <p className="memories__empty">Gagal memuat: {error}</p>}
-          {!onThisDay && !error && <p className="memories__empty">Memuat…</p>}
-          {onThisDay?.length === 0 && (
-            <p className="memories__empty">
-              Belum ada kenangan di tanggal {dayMonth(date)}. Coba tanggal lain atau kenangan acak di bawah.
-            </p>
-          )}
-          {onThisDay?.map((m) => card(m, yearsLabel(m.day)))}
-          {!isToday && (
-            <button type="button" className="memories__reset" onClick={() => setDate(today)}>
-              Kembali ke hari ini
-            </button>
-          )}
         </section>
+
+        {error && <p className="memories__empty">Gagal memuat: {error}</p>}
+        {onThisDay?.length === 0 && (
+          <div className="memories__none">
+            <Icon name="calendar" size={22} />
+            <span>
+              Belum ada obrolan di tanggal {dayMonth(date)} pada tahun-tahun sebelumnya. Coba tanggal lain atau buka kenangan acak di bawah.
+            </span>
+          </div>
+        )}
+        {count > 0 && (
+          <ol className="memories__timeline">
+            {onThisDay!.map((m) => (
+              <li key={m.day} className="memories__entry">
+                <span className="memories__year" aria-hidden="true">
+                  {m.day.slice(0, 4)}
+                </span>
+                {card(m, yearsLabel(m.day))}
+              </li>
+            ))}
+          </ol>
+        )}
 
         <section className="memories__section">
           <div className="memories__row">
             <h2>Kenangan acak</h2>
-            <button type="button" className="memories__roll" onClick={roll} disabled={rolling}>
-              <Icon name="shuffle" size={16} />
-              {random ? 'Acak lagi' : 'Acak'}
-            </button>
+            {random && (
+              <button type="button" className="memories__btn memories__btn--ghost" onClick={roll} disabled={rolling}>
+                <Icon name="shuffle" size={16} />
+                Acak lagi
+              </button>
+            )}
           </div>
           {random ? (
             card(random, yearsLabel(random.day))
           ) : (
-            <p className="memories__empty">Ketuk “Acak” untuk membuka satu hari random dari {participants.length > 1 ? 'obrolan kalian' : 'obrolan ini'}.</p>
+            <button type="button" className="memories__dice" onClick={roll} disabled={rolling}>
+              <span className="memories__dice-icon">
+                <Icon name="shuffle" size={26} />
+              </span>
+              <span className="memories__dice-text">
+                <strong>{rolling ? 'Mengocok…' : 'Buka satu hari acak'}</strong>
+                <small>Hari mana saja dari {participants.length > 1 ? 'obrolan kalian' : 'obrolan ini'}, siapa tahu ketemu yang lucu.</small>
+              </span>
+            </button>
           )}
         </section>
 
@@ -152,7 +222,7 @@ export function MemoriesPage({ participants, me, nameOf, firstAt, onClose, onSho
             <div className="memories__row">
               <h2>Awal mula</h2>
             </div>
-            {card(firstDay, 'Hari pertama chat')}
+            {card(firstDay, yearsLabel(firstDay.day), 'Hari pertama chat')}
           </section>
         )}
       </main>
