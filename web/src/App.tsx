@@ -134,6 +134,7 @@ function App() {
         onOpenStats={openStats}
         onOpenMemories={openMemories}
         jump={jump}
+        covered={route !== 'chat'}
       />
       {/* Overlays stay stacked so each keeps its scroll position on the way back. */}
       {(route === 'stats' || route === 'media') && (

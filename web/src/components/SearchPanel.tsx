@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { api } from '../lib/api'
+import { SEARCH_SHORTCUT } from '../lib/shortcuts'
 import { useTimeZone } from '../lib/timezone'
 import type { SearchPage } from '../lib/types'
 import { Icon } from './Icon'
@@ -12,6 +13,8 @@ interface Props {
   open: boolean
   onClose: () => void
   onSelect: (seq: number) => void
+  /** Changes when the shortcut is pressed; refocuses and selects the query. */
+  focusSignal: number
   /** Seq of the hit last opened, marked in the list. */
   activeSeq: number | null
   me: string
@@ -40,7 +43,7 @@ function Snippet({ text }: { text: string }) {
 
 // Stays mounted while closed so the query and results survive jumping back
 // and forth between hits and the chat.
-export function SearchPanel({ open, onClose, onSelect, activeSeq, me, participants, nameOf }: Props) {
+export function SearchPanel({ open, onClose, onSelect, focusSignal, activeSeq, me, participants, nameOf }: Props) {
   const [query, setQuery] = useState('')
   const [sender, setSender] = useState('')
   const [result, setResult] = useState<SearchPage | null>(null)
@@ -54,9 +57,12 @@ export function SearchPanel({ open, onClose, onSelect, activeSeq, me, participan
   const text = query.trim()
   const ready = text.length >= MIN_CHARS
 
+  // Opening (or the shortcut) selects the old query, so typing starts a new one.
+  // Closing releases focus too: a hidden input would still swallow "/".
   useEffect(() => {
-    if (open) input.current?.focus()
-  }, [open])
+    if (open) input.current?.select()
+    else input.current?.blur()
+  }, [open, focusSignal])
 
   useEffect(() => {
     // Below MIN_CHARS stale results are simply not rendered.
@@ -198,6 +204,11 @@ export function SearchPanel({ open, onClose, onSelect, activeSeq, me, participan
               </span>
               <strong>{empty.title}</strong>
               <small>{empty.sub}</small>
+              {!ready && (
+                <small className="search__tip">
+                  Buka dari mana saja dengan <kbd>{SEARCH_SHORTCUT}</kbd> atau <kbd>/</kbd>
+                </small>
+              )}
             </div>
           )}
           {hits.map((h, i) => (

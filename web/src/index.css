@@ -1240,6 +1240,17 @@ a.card:hover {
   cursor: default;
 }
 
+.search__empty .search__tip {
+  display: none;
+  margin-top: 0.6rem;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .search__empty .search__tip {
+    display: block;
+  }
+}
+
 .search__hints {
   display: none;
   gap: 1rem;

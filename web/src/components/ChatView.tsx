@@ -4,6 +4,7 @@ import { api } from '../lib/api'
 import { nowIso } from '../lib/format'
 import { offsetMinutes, useTimeZone } from '../lib/timezone'
 import { groupRows, isVisual, rowHas, rowLast } from '../lib/rows'
+import { isTyping, SEARCH_ARIA_KEYS, SEARCH_SHORTCUT } from '../lib/shortcuts'
 import type { Message } from '../lib/types'
 import { Lightbox } from './gallery/Lightbox'
 import { useViewer } from './gallery/useViewer'
@@ -34,7 +35,10 @@ interface Props {
   onOpenMemories: () => void
   /** A message to jump to, requested from outside (a new object each time). */
   jump: { seq: number } | null
+  /** Another page sits on top; keyboard shortcuts stay off. */
+  covered: boolean
 }
+
 
 /** ?seq=N opens the chat at that message, so a position can be bookmarked. */
 function seqFromUrl(): number | null {
@@ -64,7 +68,7 @@ interface ChatWindow {
   base: number
 }
 
-export function ChatView({ me, participants, onChangeMe, names, nameOf, onChangeName, total, firstAt, lastAt, onOpenStats, onOpenMemories, jump }: Props) {
+export function ChatView({ me, participants, onChangeMe, names, nameOf, onChangeName, total, firstAt, lastAt, onOpenStats, onOpenMemories, jump, covered }: Props) {
   const [win, setWin] = useState<ChatWindow | null>(null)
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [loadingNewer, setLoadingNewer] = useState(false)
@@ -72,6 +76,8 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
   const [atBottom, setAtBottom] = useState(true)
   const [highlight, setHighlight] = useState<number | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
+  // Bumped by the shortcut so an already open search refocuses and selects its query.
+  const [searchFocus, setSearchFocus] = useState(0)
   const [pickedDay, setPickedDay] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
   const dateInput = useRef<HTMLInputElement>(null)
@@ -166,6 +172,22 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
       .finally(() => setLoadingNewer(false))
   }, [win, loadingNewer])
 
+  // Ctrl/⌘+K anywhere, or "/" when not typing, opens search.
+  const viewerOpen = viewer.open != null
+  useEffect(() => {
+    if (covered || viewerOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      const combo = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k'
+      const slash = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !isTyping(document.activeElement)
+      if (!combo && !slash) return
+      e.preventDefault()
+      setSearchOpen(true)
+      setSearchFocus((n) => n + 1)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [covered, viewerOpen])
+
   const jumpTo = (seq: number) => {
     setSearchOpen(false)
     open(seq)
@@ -233,6 +255,8 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
             type="button"
             className="icon-button"
             aria-label="Cari pesan"
+            title={`Cari pesan (${SEARCH_SHORTCUT} atau /)`}
+            aria-keyshortcuts={SEARCH_ARIA_KEYS}
             aria-expanded={searchOpen}
             onClick={() => setSearchOpen(true)}
           >
@@ -379,6 +403,7 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
         onSelect={jumpTo}
+        focusSignal={searchFocus}
         activeSeq={highlight ?? win.target}
         me={me}
         participants={participants}
