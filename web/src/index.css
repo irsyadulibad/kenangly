@@ -5252,6 +5252,7 @@ label.memvideo__item {
 }
 
 .memvideo__record {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -5280,6 +5281,59 @@ label.memvideo__item {
 .memvideo__record:disabled {
   opacity: 0.65;
   cursor: default;
+}
+
+/* While recording: no fill, and the progress runs around the outline. */
+.memvideo__record.is-recording {
+  background: transparent;
+  color: var(--text);
+  box-shadow: none;
+}
+
+.memvideo__record.is-recording:disabled {
+  opacity: 1;
+}
+
+.memvideo__ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.memvideo__ring rect {
+  x: 1.5px;
+  y: 1.5px;
+  width: calc(100% - 3px);
+  height: calc(100% - 3px);
+  rx: 14.5px;
+  fill: none;
+  stroke-width: 3px;
+}
+
+.memvideo__ring-track {
+  stroke: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.memvideo__ring-fill {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  transition: stroke-dashoffset 0.12s linear;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 55%, transparent));
+}
+
+.memvideo__record.is-recording .memvideo__dot {
+  background: #ef4444;
+  box-shadow: 0 0 0 4px rgb(239 68 68 / 0.25);
+  animation: rec-blink 1s infinite;
+}
+
+.memvideo__record.is-recording small {
+  color: var(--muted);
+  opacity: 1;
 }
 
 .memvideo__record > span:last-child {

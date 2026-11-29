@@ -521,11 +521,29 @@ export function MemoryVideoPage({ participants, me, nameOf, onClose }: Props) {
           />
 
           {canRecord ? (
-            <button type="button" className="memvideo__record" onClick={record} disabled={recording || loading}>
+            <button
+              type="button"
+              className={`memvideo__record${recording ? ' is-recording' : ''}`}
+              onClick={record}
+              disabled={recording || loading}
+            >
+              {recording && (
+                // The outline fills clockwise as the recording progresses.
+                <svg className="memvideo__ring" aria-hidden="true">
+                  <rect className="memvideo__ring-track" pathLength={100} />
+                  <rect className="memvideo__ring-fill" pathLength={100} style={{ strokeDashoffset: 100 - progress * 100 }} />
+                </svg>
+              )}
               <span className="memvideo__dot" />
               <span>
                 {recording ? `Merekam… ${Math.round(progress * 100)}%` : 'Rekam video'}
-                <small>{duration ? `${Math.round(duration)} detik` : 'Menyiapkan…'}</small>
+                <small>
+                  {recording
+                    ? `sisa ${Math.max(0, Math.ceil(duration * (1 - progress)))} detik`
+                    : duration
+                      ? `${Math.round(duration)} detik`
+                      : 'Menyiapkan…'}
+                </small>
               </span>
             </button>
           ) : (
