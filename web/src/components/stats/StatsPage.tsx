@@ -31,11 +31,12 @@ interface Props {
   onClose: () => void
   onOpenGallery: () => void
   onOpenMemories: () => void
+  onOpenWrapped: () => void
   /** Another page sits on top; it handles Escape. */
   covered: boolean
 }
 
-export function StatsPage({ participants, me, nameOf, onClose, onOpenGallery, onOpenMemories, covered }: Props) {
+export function StatsPage({ participants, me, nameOf, onClose, onOpenGallery, onOpenMemories, onOpenWrapped, covered }: Props) {
   const { choice } = useTimeZone()
   const offset = offsetMinutes(choice)
   const [stats, setStats] = useState<Stats | null>(null)
@@ -85,6 +86,17 @@ export function StatsPage({ participants, me, nameOf, onClose, onOpenGallery, on
       {stats && stats.total > 0 && (
         <main className={`stats${stale ? ' is-stale' : ''}`}>
           <Overview s={stats} />
+
+          <button type="button" className="stats-card wrapped-cta" onClick={onOpenWrapped}>
+            <span className="wrapped-cta__text">
+              <strong>Wrapped</strong>
+              <small>Jadikan statistik ini gambar estetik untuk story & feed</small>
+            </span>
+            <span className="wrapped-cta__btn">
+              <Icon name="share" size={16} />
+              Buat
+            </span>
+          </button>
 
           <MediaCard s={stats} onOpen={onOpenGallery} />
 

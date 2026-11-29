@@ -1,0 +1,207 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { api } from '../../lib/api'
+import { choiceLabel, offsetMinutes, useTimeZone } from '../../lib/timezone'
+import type { Stats } from '../../lib/types'
+import { Icon } from '../Icon'
+import { loadFonts } from './draw'
+import { SIZES, SLIDES, type Format, type Slide, type WrappedData } from './slides'
+
+interface Props {
+  participants: string[]
+  me: string
+  nameOf: (original: string) => string
+  onClose: () => void
+}
+
+const canShareFiles = () =>
+  typeof navigator.canShare === 'function' &&
+  navigator.canShare({ files: [new File([''], 'x.png', { type: 'image/png' })] })
+
+function toBlob(canvas: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((ok, fail) => canvas.toBlob((b) => (b ? ok(b) : fail(new Error('toBlob failed'))), 'image/png'))
+}
+
+export function WrappedPage({ participants, me, nameOf, onClose }: Props) {
+  const { choice } = useTimeZone()
+  const offset = offsetMinutes(choice)
+  const [stats, setStats] = useState<Stats | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [format, setFormat] = useState<Format>('story')
+  const [showNames, setShowNames] = useState(true)
+  const [fontsReady, setFontsReady] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const canvases = useRef(new Map<string, HTMLCanvasElement>())
+  const shareable = useMemo(() => canShareFiles(), [])
+
+  useEffect(() => {
+    loadFonts().finally(() => setFontsReady(true))
+  }, [])
+
+  useEffect(() => {
+    api
+      .stats(offset)
+      .then(setStats)
+      .catch((e: Error) => setError(e.message))
+  }, [offset])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  const data = useMemo<WrappedData | null>(() => {
+    if (!stats || stats.total === 0) return null
+    const label = choiceLabel(choice)
+    const zone = choice === 'device' ? (label.match(/\((.*)\)/)?.[1] ?? '') : label.split(' ')[0]
+    // Without names: the viewer is "Aku", the other person "Kamu".
+    const display = (n: string) => (showNames ? nameOf(n) : n === me ? 'Aku' : 'Kamu')
+    const person = (n: string) => {
+      const p = stats.people.find((x) => x.name === n)
+      return { name: display(n), messages: p?.messages ?? 0, words: p?.words ?? 0, starts: p?.starts ?? 0, fastPct: p?.replyFastPct ?? null }
+    }
+    const [a, b] = participants
+    return {
+      a: person(a),
+      b: person(b ?? a),
+      total: stats.total,
+      words: stats.people.reduce((s, p) => s + p.words, 0),
+      firstDay: stats.firstDay,
+      lastDay: stats.lastDay,
+      days: stats.days,
+      activeDays: stats.activeDays,
+      streak: stats.longestStreak,
+      busiest: stats.busiestDay,
+      hours: Array.from({ length: 24 }, (_, h) => stats.heatmap.reduce((s, row) => s + row[h], 0)),
+      emoji: stats.topEmoji,
+      zone,
+    }
+  }, [stats, participants, me, nameOf, showNames, choice])
+
+  // Redraw every slide at full resolution whenever inputs change.
+  useEffect(() => {
+    if (!data || !fontsReady) return
+    const [w, h] = SIZES[format]
+    for (const slide of SLIDES) {
+      const c = canvases.current.get(slide.id)
+      if (!c) continue
+      c.width = w
+      c.height = h
+      const ctx = c.getContext('2d')!
+      ctx.clearRect(0, 0, w, h)
+      slide.draw(ctx, w, h, data)
+    }
+  }, [data, format, fontsReady])
+
+  const fileName = (s: Slide) => `wrapped-${s.id}-${format}.png`
+
+  const download = async (s: Slide) => {
+    const c = canvases.current.get(s.id)
+    if (!c) return
+    const url = URL.createObjectURL(await toBlob(c))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = fileName(s)
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 2000)
+  }
+
+  const share = async (slides: Slide[]) => {
+    setBusy(true)
+    try {
+      const files = await Promise.all(
+        slides.map(async (s) => new File([await toBlob(canvases.current.get(s.id)!)], fileName(s), { type: 'image/png' })),
+      )
+      await navigator.share({ files, title: 'Wrapped' })
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const downloadAll = async () => {
+    setBusy(true)
+    for (const s of SLIDES) {
+      await download(s)
+      await new Promise((r) => setTimeout(r, 350)) // browsers drop rapid-fire downloads
+    }
+    setBusy(false)
+  }
+
+  return (
+    <div className="stats-page wrapped">
+      <header className="stats-page__bar">
+        <button type="button" className="icon-button" aria-label="Kembali" onClick={onClose}>
+          <Icon name="arrowLeft" size={22} />
+        </button>
+        <div className="chat-header__text">
+          <strong>Wrapped</strong>
+          <small>Gambar siap dibagikan ke sosmed</small>
+        </div>
+      </header>
+
+      <div className="wrapped__controls">
+        <div className="wrapped__toggle" role="group" aria-label="Ukuran">
+          {(['story', 'feed'] as const).map((f) => (
+            <button key={f} type="button" className="chip" aria-pressed={format === f} onClick={() => setFormat(f)}>
+              {f === 'story' ? 'Story 9:16' : 'Feed 4:5'}
+            </button>
+          ))}
+        </div>
+        <label className="wrapped__names">
+          <input type="checkbox" checked={showNames} onChange={(e) => setShowNames(e.target.checked)} />
+          Tampilkan nama
+        </label>
+      </div>
+
+      {error && <p className="gallery__status">Gagal: {error}</p>}
+      {!data && !error && <div className="chat-status">Menyiapkan…</div>}
+
+      {data && (
+        <>
+          <div className={`wrapped__slides wrapped__slides--${format}`}>
+            {SLIDES.map((s) => (
+              <figure key={s.id} className="wrapped__slide">
+                <canvas
+                  ref={(el) => {
+                    if (el) canvases.current.set(s.id, el)
+                    else canvases.current.delete(s.id)
+                  }}
+                  aria-label={s.label}
+                />
+                <figcaption>
+                  <span>{s.label}</span>
+                  <span className="wrapped__actions">
+                    <button type="button" className="icon-button" aria-label={`Unduh ${s.label}`} onClick={() => download(s)}>
+                      <Icon name="download" size={18} />
+                    </button>
+                    {shareable && (
+                      <button type="button" className="icon-button" aria-label={`Bagikan ${s.label}`} onClick={() => share([s])} disabled={busy}>
+                        <Icon name="share" size={18} />
+                      </button>
+                    )}
+                  </span>
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+
+          <div className="wrapped__bulk">
+            {shareable && (
+              <button type="button" className="wrapped__primary" onClick={() => share(SLIDES)} disabled={busy}>
+                <Icon name="share" size={18} />
+                Bagikan semua
+              </button>
+            )}
+            <button type="button" className={shareable ? 'wrapped__secondary' : 'wrapped__primary'} onClick={downloadAll} disabled={busy}>
+              <Icon name="download" size={18} />
+              Unduh semua ({SLIDES.length})
+            </button>
+          </div>
+          <p className="wrapped__note">Gambar dibuat di perangkatmu; tidak ada yang diunggah ke mana pun.</p>
+        </>
+      )}
+    </div>
+  )
+}
