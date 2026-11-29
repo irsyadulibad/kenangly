@@ -68,9 +68,13 @@ export function Lightbox({ items, index, onIndex, onClose, onShowInChat, onNeedM
     return () => document.removeEventListener('keydown', onKey)
   }, [go, onClose])
 
-  // Keep the current thumbnail centred in the strip.
+  // Keep the current thumbnail centred in the strip. Scroll the strip itself:
+  // scrollIntoView would also scroll the viewer and shift the whole page.
   useEffect(() => {
-    strip.current?.querySelector('.is-current')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' })
+    const el = strip.current
+    const cur = el?.querySelector<HTMLElement>('.is-current')
+    if (!el || !cur) return
+    el.scrollTo({ left: cur.offsetLeft - (el.clientWidth - cur.offsetWidth) / 2, behavior: 'smooth' })
   }, [index])
 
   const toggleChrome = useCallback(() => setChrome((c) => !c), [])

@@ -2889,7 +2889,7 @@ a.file-row__name:hover {
   position: fixed;
   inset: 0;
   z-index: 20;
-  overflow: hidden;
+  overflow: clip; /* not scrollable even by script; the ambient layer overflows */
   background: #050708;
   color: #fff;
   animation: search-fade 0.16s ease-out;
@@ -3148,6 +3148,7 @@ a.file-row__name:hover {
 }
 
 .lightbox__strip {
+  position: relative; /* offsetParent for centring the current thumbnail */
   display: flex;
   gap: 6px;
   padding: 4px max(1rem, calc(50% - 20rem));
