@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { clock } from '../lib/format'
-import { BARS, cachedWaveform, loadWaveform, placeholderWaveform } from '../lib/waveform'
+import { cachedWaveform, loadWaveform, placeholderWaveform } from '../lib/waveform'
 import { Icon } from './Icon'
 
 const SPEEDS = [1, 1.5, 2]
@@ -28,6 +28,8 @@ export function VoicePlayer({ src, duration, sender, mine = false }: Props) {
   const [failed, setFailed] = useState(false)
   const [bars, setBars] = useState<number[] | null>(() => cachedWaveform(src))
   const [scrubbing, setScrubbing] = useState(false)
+  // Pointer position over the waveform (0–1) for the seek preview; mouse only.
+  const [hover, setHover] = useState<number | null>(null)
 
   useEffect(() => {
     const onOther = (e: Event) => (e as CustomEvent).detail !== audio.current && audio.current?.pause()
@@ -56,6 +58,19 @@ export function VoicePlayer({ src, duration, sender, mine = false }: Props) {
     }
   }, [src, bars])
 
+  // timeupdate fires only ~4×/s; follow the audio every frame while playing so the fill glides.
+  useEffect(() => {
+    if (!playing) return
+    let raf = 0
+    const tick = () => {
+      const a = audio.current
+      if (a && !scrubbing) setTime(a.currentTime)
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [playing, scrubbing])
+
   const toggle = () => {
     const a = audio.current
     if (!a) return
@@ -77,10 +92,11 @@ export function VoicePlayer({ src, duration, sender, mine = false }: Props) {
     if (audio.current) audio.current.currentTime = clamped
   }
 
-  const seekPointer = (e: ReactPointerEvent) => {
+  const fractionAt = (e: ReactPointerEvent) => {
     const r = wave.current!.getBoundingClientRect()
-    seekTo(((e.clientX - r.left) / r.width) * dur)
+    return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width))
   }
+  const seekPointer = (e: ReactPointerEvent) => seekTo(fractionAt(e) * dur)
 
   const onWaveKey = (e: ReactKeyboardEvent) => {
     const step = { ArrowLeft: -1, ArrowRight: 1, ArrowDown: -1, ArrowUp: 1 }[e.key]
@@ -95,7 +111,14 @@ export function VoicePlayer({ src, duration, sender, mine = false }: Props) {
 
   const progress = dur ? Math.min(1, time / dur) : 0
   const shown = bars ?? placeholderWaveform(src)
-  const played = progress * BARS
+  const pct = (f: number) => `${(f * 100).toFixed(2)}%`
+  const barRow = (extra = '', style?: CSSProperties) => (
+    <span className={`voice__bars${extra}`} style={style} aria-hidden={extra ? true : undefined}>
+      {shown.map((h, i) => (
+        <span key={i} className="voice__bar" style={{ height: `${Math.round(h * 100)}%`, transitionDelay: `${i * 12}ms` }} />
+      ))}
+    </span>
+  )
   // The speed chip takes the avatar's place while it matters, like WhatsApp.
   const showSpeed = playing || speed !== 1 || time > 0
 
@@ -155,14 +178,24 @@ export function VoicePlayer({ src, duration, sender, mine = false }: Props) {
           setScrubbing(true)
           seekPointer(e)
         }}
-        onPointerMove={(e) => scrubbing && seekPointer(e)}
+        onPointerMove={(e) => {
+          if (scrubbing) seekPointer(e)
+          else if (e.pointerType === 'mouse') setHover(fractionAt(e))
+        }}
+        onPointerLeave={() => setHover(null)}
         onPointerUp={() => setScrubbing(false)}
         onPointerCancel={() => setScrubbing(false)}
       >
-        {shown.map((h, i) => (
-          <span key={i} className={`voice__bar${i < played ? ' is-played' : ''}`} style={{ height: `${Math.round(h * 100)}%` }} />
-        ))}
-        <span className="voice__head" style={{ left: `${progress * 100}%` }} aria-hidden="true" />
+        {barRow()}
+        {/* Seek preview and played fill: the same bars, clipped, so the fill can stop mid-bar. */}
+        {hover != null && !scrubbing && barRow(' voice__bars--hover', { clipPath: `inset(0 ${pct(1 - hover)} 0 0)` })}
+        {barRow(' voice__bars--played', { clipPath: `inset(0 ${pct(1 - progress)} 0 0)` })}
+        {hover != null && !scrubbing && dur > 0 && (
+          <span className="voice__tip" style={{ left: pct(hover) }} aria-hidden="true">
+            {clock(hover * dur)}
+          </span>
+        )}
+        <span className="voice__head" style={{ left: pct(progress) }} aria-hidden="true" />
       </div>
       <span className="voice__info">{failed ? 'Tidak bisa diputar di browser ini' : clock(playing || time ? time : dur)}</span>
     </div>

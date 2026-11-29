@@ -2,7 +2,7 @@
 // Results are cached in memory and in localStorage (a few hundred bytes each),
 // so each note is decoded at most once per device.
 
-export const BARS = 40
+export const BARS = 50
 const STORE = 'personal-chat:wave:'
 const MAX_PARALLEL = 2
 
