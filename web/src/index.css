@@ -5738,21 +5738,29 @@ label.memvideo__item {
   display: none;
 }
 
-/* A round button beside the bubble, so it never covers the time on short ones. */
+/* WhatsApp-style chevron in the bubble's top-right corner, on hover (mouse only).
+   The time keeps a small slot on its right, where WhatsApp has its ticks, so
+   the chevron never covers it. */
 @media (hover: hover) and (pointer: fine) {
+  .text > .meta::after,
+  .notice > .meta::after {
+    content: '';
+    width: 0.85rem;
+  }
+
   .bubble__menu {
     position: absolute;
-    top: 0;
-    left: calc(100% + 6px);
+    top: 2px;
+    right: 2px;
+    z-index: 1;
     display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    padding: 0;
+    place-items: center end;
+    width: 34px;
+    height: 22px;
+    padding: 0 2px 0 0;
     border: 0;
-    border-radius: 50%;
-    background: var(--pill);
-    box-shadow: var(--shadow);
+    border-radius: 0 calc(var(--radius) - 2px) 0 0;
+    background: linear-gradient(to right, transparent, var(--in) 45%);
     color: var(--muted);
     cursor: pointer;
     opacity: 0;
@@ -5760,15 +5768,52 @@ label.memvideo__item {
   }
 
   .bubble--out > .bubble__menu {
-    right: calc(100% + 6px);
-    left: auto;
+    background: linear-gradient(to right, transparent, var(--out) 45%);
+    color: var(--out-meta);
+  }
+
+  /* The tail corner is square on the first bubble of a group. */
+  .row--first .bubble--out > .bubble__menu {
+    border-top-right-radius: 0;
+  }
+
+  /* On photos: a soft dark corner. */
+  .bubble:has(> .media-frame, > .album) > .bubble__menu {
+    top: 3px;
+    right: 3px;
+    width: 46px;
+    height: 34px;
+    padding: 0 6px 8px 0;
+    place-items: center end;
+    border-radius: 0 10px 0 0;
+    background: radial-gradient(farthest-side at top right, rgb(0 0 0 / 0.5), transparent);
+    color: #fff;
+  }
+
+  /* Stickers and big emoji have no bubble: a small round button instead. */
+  .bare > .bubble__menu {
+    top: 0.3rem;
+    right: 0;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--pill);
+    box-shadow: var(--shadow);
+    color: var(--muted);
   }
 
   .bubble__menu:hover {
     color: var(--text);
   }
 
-  .row:hover .bubble__menu,
+  .bubble:has(> .media-frame, > .album) > .bubble__menu:hover {
+    color: #fff;
+  }
+
+  .bubble:hover > .bubble__menu,
+  .bare:hover > .bubble__menu,
   .bubble__menu:focus-visible,
   .bubble__menu[aria-expanded='true'] {
     opacity: 1;

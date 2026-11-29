@@ -177,6 +177,23 @@ export const MessageItem = memo(function MessageItem({
     </span>
   )
 
+  // WhatsApp-style chevron shown on hover (mouse only, see CSS).
+  const menuButton = onMenu && (
+    <button
+      type="button"
+      className="bubble__menu"
+      aria-label="Menu pesan"
+      aria-haspopup="menu"
+      aria-expanded={menuOpen}
+      onClick={(e) => {
+        e.stopPropagation()
+        onMenu(m, album, e.currentTarget.getBoundingClientRect())
+      }}
+    >
+      <Icon name="chevronDown" size={18} />
+    </button>
+  )
+
   // Big emoji and real stickers float without a bubble.
   const jumbo = m.type === 'text' && m.body != null && isJumboEmoji(m.body)
   // Animated .was stickers are Lottie archives, not images; they fall back to a notice.
@@ -190,6 +207,7 @@ export const MessageItem = memo(function MessageItem({
         {separator}
         <div className={`bare${menuOpen ? ' is-menu' : ''}`} {...gestures}>
           {jumbo ? <span className="jumbo">{m.body}</span> : <img className="sticker" src={stickerSrc!} alt="Stiker" loading="lazy" />}
+          {menuButton}
           <span className="meta meta--chip">
             {star}
             {fmt.time(m.sentAt)}
@@ -283,21 +301,7 @@ export const MessageItem = memo(function MessageItem({
         {...gestures}
       >
         {first && !mine && <span className="sender">{nameOf(m.sender!)}</span>}
-        {onMenu && (
-          <button
-            type="button"
-            className="bubble__menu"
-            aria-label="Menu pesan"
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-            onClick={(e) => {
-              e.stopPropagation()
-              onMenu(m, album, e.currentTarget.getBoundingClientRect())
-            }}
-          >
-            <Icon name="chevronDown" size={18} />
-          </button>
-        )}
+        {menuButton}
         {content}
       </div>
     </div>
