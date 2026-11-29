@@ -30,6 +30,8 @@ type Stats struct {
 	Heatmap       [7][24]int `json:"heatmap"` // [weekday Monday=0][hour]
 	Types         []Count    `json:"types"`
 	TopEmoji      []Count    `json:"topEmoji"`
+	// Daily maps "YYYY-MM-DD" to that day's message count (active days only).
+	Daily map[string]int `json:"daily"`
 }
 
 // DayRange is a run of days, both ends inclusive ("YYYY-MM-DD").
@@ -134,6 +136,7 @@ func (s *Server) computeStats(ctx context.Context, offset int) (*Stats, error) {
 	st := &Stats{OffsetMinutes: offset}
 	people := map[string]*personAcc{}
 	perDay := map[string]int{}
+	st.Daily = perDay
 	months := map[string]*Month{}
 	types := map[string]int{}
 	emoji := map[string]int{}

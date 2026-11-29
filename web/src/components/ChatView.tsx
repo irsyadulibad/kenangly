@@ -8,6 +8,7 @@ import { isTyping, SEARCH_ARIA_KEYS, SEARCH_SHORTCUT } from '../lib/shortcuts'
 import type { Message } from '../lib/types'
 import { Lightbox } from './gallery/Lightbox'
 import { useViewer } from './gallery/useViewer'
+import { DatePicker } from './DatePicker'
 import { Icon } from './Icon'
 import { MessageItem } from './MessageItem'
 import { SearchPanel } from './SearchPanel'
@@ -79,8 +80,9 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
   // Bumped by the shortcut so an already open search refocuses and selects its query.
   const [searchFocus, setSearchFocus] = useState(0)
   const [pickedDay, setPickedDay] = useState('')
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [daily, setDaily] = useState<{ offset: number; counts: Record<string, number> } | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const dateInput = useRef<HTMLInputElement>(null)
   // sentAt of the top visible message; its label follows the selected timezone.
   const [floatingAt, setFloatingAt] = useState<string | null>(null)
   const [scrolling, setScrolling] = useState(false)
@@ -194,22 +196,23 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
   }
 
   const openDatePicker = () => {
-    const input = dateInput.current
-    if (!input) return
-    // Start the picker on the day being looked at.
-    const day = floatingAt ? fmt.dayKey(floatingAt) : ''
-    // Set the DOM value too: the picker opens before React re-renders.
-    input.value = day
-    setPickedDay(day)
-    try {
-      input.showPicker()
-    } catch {
-      input.focus()
+    if (pickerOpen) return setPickerOpen(false)
+    // Start on the day being looked at.
+    setPickedDay(floatingAt ? fmt.dayKey(floatingAt) : '')
+    setPickerOpen(true)
+    // Per-day counts shade the calendar; the stats endpoint caches them.
+    const offset = offsetMinutes(choice)
+    if (daily?.offset !== offset) {
+      api
+        .stats(offset)
+        .then((st) => setDaily({ offset, counts: st.daily }))
+        .catch(() => {})
     }
   }
 
   const jumpToDay = (day: string) => {
     setPickedDay(day)
+    setPickerOpen(false)
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return
     api
       .seek(fmt.startOfDay(day))
@@ -263,19 +266,30 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
             <Icon name="search" size={20} />
           </button>
           <span className="date-jump">
-            <button type="button" className="icon-button" aria-label="Lompat ke tanggal" onClick={openDatePicker}>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Lompat ke tanggal"
+              aria-expanded={pickerOpen}
+              onClick={openDatePicker}
+              onPointerDown={(e) => pickerOpen && e.stopPropagation()}
+            >
               <Icon name="calendar" size={20} />
             </button>
-            <input
-              ref={dateInput}
-              type="date"
-              tabIndex={-1}
-              aria-hidden="true"
-              min={firstAt ? fmt.dayKey(firstAt) : undefined}
-              max={lastAt ? fmt.dayKey(lastAt) : undefined}
-              value={pickedDay}
-              onChange={(e) => jumpToDay(e.target.value)}
-            />
+            {pickerOpen && firstAt && lastAt && (
+              <DatePicker
+                value={pickedDay}
+                min={fmt.dayKey(firstAt)}
+                max={fmt.dayKey(lastAt)}
+                daily={daily?.offset === offsetMinutes(choice) ? daily.counts : null}
+                onPick={jumpToDay}
+                onLatest={() => {
+                  setPickerOpen(false)
+                  jumpToLatest()
+                }}
+                onClose={() => setPickerOpen(false)}
+              />
+            )}
           </span>
           <SettingsMenu
             me={me}

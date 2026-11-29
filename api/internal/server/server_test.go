@@ -225,6 +225,9 @@ func TestStats(t *testing.T) {
 	if st.Total != 6 || st.FirstDay != "2025-01-06" || st.LastDay != "2025-01-10" || st.Days != 5 || st.ActiveDays != 3 {
 		t.Errorf("totals: %+v", st)
 	}
+	if len(st.Daily) != 3 || st.Daily["2025-01-06"] != 3 || st.Daily["2025-01-07"] != 2 || st.Daily["2025-01-10"] != 1 {
+		t.Errorf("daily: %v", st.Daily)
+	}
 	if st.LongestStreak != (DayRange{2, "2025-01-06", "2025-01-07"}) {
 		t.Errorf("streak %+v", st.LongestStreak)
 	}

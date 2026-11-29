@@ -135,6 +135,8 @@ export interface Stats {
   heatmap: number[][]
   types: CountStat[]
   topEmoji: CountStat[]
+  /** "YYYY-MM-DD" → messages that day (active days only). */
+  daily: Record<string, number>
 }
 
 export type GalleryKind = 'visual' | 'voice' | 'document'
