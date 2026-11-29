@@ -1,4 +1,4 @@
-import type { GalleryKind, GalleryPage, Health, Memory, MessagePage, SearchPage, SeekResult, Stats, StickerUse, Track } from './types'
+import type { GalleryKind, GalleryPage, Health, Memory, MessagePage, SearchPage, SeekResult, Stats, StickerUse, Track, TrendResult, WordsResult } from './types'
 
 async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(path, { signal })
@@ -47,6 +47,16 @@ export const api = {
   /** One day, or a random day with messages when day is omitted. */
   memoryDay: (day: string | null, offset: number) =>
     get<Memory>(`/api/memories/day?${day ? `day=${day}` : 'random=1'}&offset=${offset}`),
+
+  /** Most used and most characteristic words, overall and per person. */
+  words: () => get<WordsResult>('/api/words'),
+
+  /** Monthly use of up to five words; offset as for stats. */
+  wordTrend: (words: string[], offset: number) => {
+    const q = new URLSearchParams({ offset: String(offset) })
+    for (const w of words) q.append('w', w)
+    return get<TrendResult>(`/api/words/trend?${q}`)
+  },
 
   mediaUrl: (attachmentId: number) => `/media/${attachmentId}`,
 

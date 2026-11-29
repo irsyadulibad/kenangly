@@ -6,6 +6,7 @@ import { WrappedPage } from './components/wrapped/WrappedPage'
 import { MemoryVideoPage } from './components/memvideo/MemoryVideoPage'
 import { StatsPage } from './components/stats/StatsPage'
 import { StarredPage } from './components/starred/StarredPage'
+import { WordsPage } from './components/words/WordsPage'
 import { TimeZoneProvider } from './components/TimeZoneProvider'
 import { api } from './lib/api'
 import type { Health } from './lib/types'
@@ -24,8 +25,8 @@ function loadNames(): Record<string, string> {
 }
 
 // Overlays above the chat, each with its own URL so the phone's back button works.
-type Route = 'chat' | 'stats' | 'media' | 'memories' | 'wrapped' | 'video' | 'starred'
-const paths: Record<string, Route> = { '/stats': 'stats', '/gallery': 'media', '/memories': 'memories', '/wrapped': 'wrapped', '/memory-video': 'video', '/starred': 'starred' }
+type Route = 'chat' | 'stats' | 'media' | 'memories' | 'wrapped' | 'video' | 'starred' | 'words'
+const paths: Record<string, Route> = { '/stats': 'stats', '/gallery': 'media', '/memories': 'memories', '/wrapped': 'wrapped', '/memory-video': 'video', '/starred': 'starred', '/words': 'words' }
 const routeOf = (): Route => paths[location.pathname] ?? 'chat'
 
 /** Default POV (right-hand bubbles). Override with VITE_ME in web/.env.local. */
@@ -77,6 +78,8 @@ function App() {
   const closeWrapped = useCallback(() => goBack('/stats'), [goBack])
   const openVideo = useCallback((day: string) => navigate(`/memory-video?day=${day}`), [navigate])
   const closeVideo = useCallback(() => goBack('/memories'), [goBack])
+  const openWords = useCallback((word?: string) => navigate(word ? `/words?w=${encodeURIComponent(word)}` : '/words'), [navigate])
+  const closeWords = useCallback(() => goBack('/stats'), [goBack])
   const openStarred = useCallback(() => navigate('/starred'), [navigate])
   const closeStarred = useCallback(() => goBack('/'), [goBack])
 
@@ -141,7 +144,7 @@ function App() {
         covered={route !== 'chat'}
       />
       {/* Overlays stay stacked so each keeps its scroll position on the way back. */}
-      {(route === 'stats' || route === 'media') && (
+      {(route === 'stats' || route === 'media' || route === 'words') && (
         <StatsPage
           participants={health.participants}
           me={me}
@@ -150,13 +153,15 @@ function App() {
           onOpenGallery={openGallery}
           onOpenMemories={openMemories}
           onOpenWrapped={openWrapped}
-          covered={route === 'media'}
+          onOpenWords={openWords}
+          covered={route !== 'stats'}
         />
       )}
       {route === 'media' && <GalleryPage me={me} nameOf={nameOf} onClose={closeGallery} onShowInChat={showInChat} />}
       {route === 'wrapped' && (
         <WrappedPage participants={health.participants} me={me} nameOf={nameOf} onClose={closeWrapped} />
       )}
+      {route === 'words' && <WordsPage participants={health.participants} nameOf={nameOf} onClose={closeWords} />}
       {route === 'starred' && (
         <StarredPage me={me} participants={health.participants} nameOf={nameOf} onClose={closeStarred} onShowInChat={showInChat} />
       )}

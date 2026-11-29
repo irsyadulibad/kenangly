@@ -178,3 +178,44 @@ export interface Memory {
   highlights: Message[]
   media: Message[]
 }
+
+// Mirrors api/internal/server/words.go.
+
+export interface WordCount {
+  /** Canonical key: spelling variants folded together. */
+  key: string
+  /** Most common spelling. */
+  word: string
+  count: number
+  bySender?: Record<string, number>
+}
+
+export interface PersonWords {
+  name: string
+  /** Words written, filler included. */
+  total: number
+  /** Different words. */
+  distinct: number
+  top: WordCount[]
+  /** Used far more by this person than by the others. */
+  signature: WordCount[]
+}
+
+export interface WordsResult {
+  top: WordCount[]
+  people: PersonWords[]
+}
+
+export interface TrendSeries {
+  key: string
+  word: string
+  total: number
+  /** Per month, aligned with TrendResult.months. */
+  counts: number[]
+  perSender: Record<string, number[]>
+}
+
+export interface TrendResult {
+  months: string[]
+  series: TrendSeries[]
+}

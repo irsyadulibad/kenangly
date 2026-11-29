@@ -21,6 +21,7 @@ type Server struct {
 	web       fs.FS    // nil when no frontend build is embedded
 	stats     statsCache
 	music     musicCache
+	words     wordsCache
 	// openverse and client are overridable in tests; zero values use the real service.
 	openverse string
 	client    *http.Client
@@ -43,6 +44,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/stickers", s.handleStickers)
 	mux.HandleFunc("GET /api/memories", s.handleMemories)
 	mux.HandleFunc("GET /api/memories/day", s.handleMemoryDay)
+	mux.HandleFunc("GET /api/words", s.handleWords)
+	mux.HandleFunc("GET /api/words/trend", s.handleWordTrend)
 	mux.HandleFunc("GET /api/music/search", s.handleMusicSearch)
 	mux.HandleFunc("GET /api/music/{id}/audio", s.handleMusicAudio)
 	mux.HandleFunc("GET /media/{id}", s.handleMedia)

@@ -6,6 +6,7 @@ import { Icon } from '../Icon'
 import { day, duration, longDay, num, pct } from './format'
 import { Heatmap } from './Heatmap'
 import { MonthlyChart } from './MonthlyChart'
+import { WordsCard } from './WordsCard'
 
 const typeLabels: Record<string, string> = {
   text: 'Teks',
@@ -32,11 +33,12 @@ interface Props {
   onOpenGallery: () => void
   onOpenMemories: () => void
   onOpenWrapped: () => void
+  onOpenWords: (word?: string) => void
   /** Another page sits on top; it handles Escape. */
   covered: boolean
 }
 
-export function StatsPage({ participants, me, nameOf, onClose, onOpenGallery, onOpenMemories, onOpenWrapped, covered }: Props) {
+export function StatsPage({ participants, me, nameOf, onClose, onOpenGallery, onOpenMemories, onOpenWrapped, onOpenWords, covered }: Props) {
   const { choice } = useTimeZone()
   const offset = offsetMinutes(choice)
   const [stats, setStats] = useState<Stats | null>(null)
@@ -116,6 +118,8 @@ export function StatsPage({ participants, me, nameOf, onClose, onOpenGallery, on
             <ShareBar people={orderBy(stats.people, participants)} total={stats.total} nameOf={nameOf} />
             <Versus people={orderBy(stats.people, participants)} me={me} nameOf={nameOf} />
           </Card>
+
+          <WordsCard participants={participants} nameOf={nameOf} onOpenTracker={onOpenWords} />
 
           <Card title="Pesan per bulan">
             <MonthlyChart months={stats.months} people={participants} nameOf={nameOf} />
