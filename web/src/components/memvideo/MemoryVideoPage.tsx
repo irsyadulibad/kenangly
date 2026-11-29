@@ -8,6 +8,7 @@ import { Icon } from '../Icon'
 import { longDay } from '../stats/format'
 import { loadFonts } from '../wrapped/draw'
 import { MusicPicker } from './MusicPicker'
+import { ResultScreen } from './ResultScreen'
 import { buildTimeline, H, THEMES, usable, W, type ThemeKey, type Timeline } from './timeline'
 
 const EXCERPT = 12
@@ -76,6 +77,8 @@ export function MemoryVideoPage({ participants, me, nameOf, onClose }: Props) {
   const [progress, setProgress] = useState(0)
   const [recording, setRecording] = useState(false)
   const [result, setResult] = useState<{ url: string; file: File } | null>(null)
+  // The result opens as its own screen; closed, a row in the panel reopens it.
+  const [resultOpen, setResultOpen] = useState(false)
   const [music, setMusic] = useState<Music | null>(null)
   const [musicQuery, setMusicQuery] = useState(THEME_MUSIC.senja)
   const [found, setFound] = useState<{ q: string; tracks: Track[]; error: string | null } | null>(null)
@@ -290,8 +293,10 @@ export function MemoryVideoPage({ participants, me, nameOf, onClose }: Props) {
       const blob = new Blob(chunks, { type })
       const file = new File([blob], `kenangan-${day}.${type === 'video/mp4' ? 'mp4' : 'webm'}`, { type })
       setResult({ url: URL.createObjectURL(blob), file })
+      setResultOpen(true)
       setRecording(false)
-      setPlaying(true)
+      // The result screen plays the video; keep the preview still behind it.
+      setPlaying(false)
       clock.current = { base: 0, startedAt: performance.now() }
       if (graph) graph.gain.gain.cancelScheduledValues(graph.ctx.currentTime)
     }
@@ -305,10 +310,10 @@ export function MemoryVideoPage({ participants, me, nameOf, onClose }: Props) {
   useEffect(() => () => void (result && URL.revokeObjectURL(result.url)), [result])
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !recording && !musicOpen && onClose()
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !recording && !musicOpen && !resultOpen && onClose()
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [onClose, recording, musicOpen])
+  }, [onClose, recording, musicOpen, resultOpen])
 
   const replaceMusic = (next: Music | null) => {
     audio.current?.pause()
@@ -530,26 +535,35 @@ export function MemoryVideoPage({ participants, me, nameOf, onClose }: Props) {
             Direkam langsung di perangkatmu secara real-time, jadi biarkan layar tetap menyala sampai selesai. Tidak ada yang diunggah.
           </p>
 
-          {result && (
-            <section className="memvideo__card memvideo__result">
-              <h2 className="memvideo__label">Hasil</h2>
-              <video src={result.url} controls playsInline />
-              <div className="memvideo__result-actions">
-                {canShare && (
-                  <button type="button" className="wrapped__primary" onClick={share}>
-                    <Icon name="share" size={18} />
-                    Bagikan
-                  </button>
-                )}
-                <a className={canShare ? 'wrapped__secondary' : 'wrapped__primary'} href={result.url} download={result.file.name}>
-                  <Icon name="download" size={18} />
-                  Unduh {result.file.name.endsWith('.mp4') ? 'MP4' : 'WebM'}
-                </a>
-              </div>
-            </section>
+          {result && !resultOpen && (
+            <button type="button" className="memvideo__last" onClick={() => setResultOpen(true)}>
+              <video src={`${result.url}#t=0.5`} muted playsInline preload="metadata" tabIndex={-1} />
+              <span>
+                <strong>Hasil rekaman terakhir</strong>
+                <small>Ketuk untuk melihat, unduh atau bagikan</small>
+              </span>
+              <Icon name="chevronRight" size={20} />
+            </button>
           )}
         </div>
       </div>
+      {result && resultOpen && (
+        <ResultScreen
+          url={result.url}
+          file={result.file}
+          colors={THEMES[theme].bg}
+          subtitle={`${relativeDay(day, today)} · ${longDay(day)}`}
+          seconds={duration}
+          track={music?.track ?? null}
+          canShare={canShare}
+          onShare={share}
+          onAgain={() => {
+            setResultOpen(false)
+            void record()
+          }}
+          onClose={() => setResultOpen(false)}
+        />
+      )}
     </div>
   )
 }
