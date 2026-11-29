@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"strings"
+	"time"
 )
 
 // Server serves the JSON API, media files and (optionally) the built frontend.
@@ -19,11 +20,15 @@ type Server struct {
 	mediaRoot *os.Root // nil when no media root is configured
 	web       fs.FS    // nil when no frontend build is embedded
 	stats     statsCache
+	music     musicCache
+	// openverse and client are overridable in tests; zero values use the real service.
+	openverse string
+	client    *http.Client
 }
 
 // New builds the server. mediaRoot and web may be nil.
 func New(db *sql.DB, mediaRoot *os.Root, web fs.FS) *Server {
-	return &Server{db: db, mediaRoot: mediaRoot, web: web}
+	return &Server{db: db, mediaRoot: mediaRoot, web: web, client: &http.Client{Timeout: 60 * time.Second}}
 }
 
 // Handler returns the HTTP routes.
@@ -38,6 +43,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/stickers", s.handleStickers)
 	mux.HandleFunc("GET /api/memories", s.handleMemories)
 	mux.HandleFunc("GET /api/memories/day", s.handleMemoryDay)
+	mux.HandleFunc("GET /api/music/search", s.handleMusicSearch)
+	mux.HandleFunc("GET /api/music/{id}/audio", s.handleMusicAudio)
 	mux.HandleFunc("GET /media/{id}", s.handleMedia)
 	if s.web != nil {
 		mux.Handle("/", spa(s.web))

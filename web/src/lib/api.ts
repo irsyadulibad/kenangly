@@ -1,4 +1,4 @@
-import type { GalleryKind, GalleryPage, Health, Memory, MessagePage, SearchPage, SeekResult, Stats, StickerUse } from './types'
+import type { GalleryKind, GalleryPage, Health, Memory, MessagePage, SearchPage, SeekResult, Stats, StickerUse, Track } from './types'
 
 async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(path, { signal })
@@ -49,4 +49,10 @@ export const api = {
     get<Memory>(`/api/memories/day?${day ? `day=${day}` : 'random=1'}&offset=${offset}`),
 
   mediaUrl: (attachmentId: number) => `/media/${attachmentId}`,
+
+  /** Creative Commons background music for a mood or search text (via Openverse). */
+  musicSearch: (q: string) => get<{ tracks: Track[] }>(`/api/music/search?${new URLSearchParams({ q })}`).then((r) => r.tracks),
+
+  /** Same-origin stream of a track, so it can be recorded into the video. */
+  musicUrl: (id: string) => `/api/music/${id}/audio`,
 }

@@ -3,10 +3,11 @@ import { api } from '../../lib/api'
 import { nowIso } from '../../lib/format'
 import { relativeDay } from '../../lib/relative'
 import { offsetMinutes, useTimeZone } from '../../lib/timezone'
-import type { Memory, Message } from '../../lib/types'
+import type { Memory, Message, Track } from '../../lib/types'
 import { Icon } from '../Icon'
 import { longDay } from '../stats/format'
 import { loadFonts } from '../wrapped/draw'
+import { MusicPicker } from './MusicPicker'
 import { buildTimeline, H, THEMES, usable, W, type ThemeKey, type Timeline } from './timeline'
 
 const EXCERPT = 12
@@ -22,6 +23,17 @@ const WITH_AUDIO = [
   'video/webm',
   'video/mp4',
 ]
+
+/** Each theme starts with music in a matching mood. */
+const THEME_MUSIC: Record<ThemeKey, string> = {
+  senja: 'romantic guitar',
+  malam: 'lofi',
+  pastel: 'happy ukulele',
+}
+
+const MIN_TRACK_SEC = 30
+
+type Music = { url: string; name: string; track?: Track; file?: boolean }
 
 interface Props {
   participants: string[]
@@ -64,7 +76,12 @@ export function MemoryVideoPage({ participants, me, nameOf, onClose }: Props) {
   const [progress, setProgress] = useState(0)
   const [recording, setRecording] = useState(false)
   const [result, setResult] = useState<{ url: string; file: File } | null>(null)
-  const [music, setMusic] = useState<{ url: string; name: string } | null>(null)
+  const [music, setMusic] = useState<Music | null>(null)
+  const [musicQuery, setMusicQuery] = useState(THEME_MUSIC.senja)
+  const [found, setFound] = useState<{ q: string; tracks: Track[]; error: string | null } | null>(null)
+  // Until the user chooses: the query follows the theme, and the first result is used.
+  const followTheme = useRef(true)
+  const autoPick = useRef(true)
   const [duration, setDuration] = useState(0)
 
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -121,6 +138,24 @@ export function MemoryVideoPage({ participants, me, nameOf, onClose }: Props) {
       live = false
     }
   }, [anchors, anchor, day, fmt])
+
+  // Look up music for the current mood; pick the first track until the user chooses.
+  useEffect(() => {
+    let live = true
+    api
+      .musicSearch(musicQuery)
+      .then((tracks) => {
+        if (!live) return
+        setFound({ q: musicQuery, tracks, error: null })
+        // Prefer a track long enough to carry the whole video (unknown length is fine).
+        const first = tracks.find((t) => t.duration === 0 || t.duration >= MIN_TRACK_SEC) ?? tracks[0]
+        if (autoPick.current && first) setMusic({ url: api.musicUrl(first.id), name: first.title, track: first })
+      })
+      .catch((e: Error) => live && setFound({ q: musicQuery, tracks: [], error: e.message }))
+    return () => {
+      live = false
+    }
+  }, [musicQuery])
 
   // Rebuild the timeline when anything that changes the picture changes.
   useEffect(() => {
@@ -269,10 +304,14 @@ export function MemoryVideoPage({ participants, me, nameOf, onClose }: Props) {
     return () => document.removeEventListener('keydown', onKey)
   }, [onClose, recording])
 
-  const clearMusic = () => {
+  const replaceMusic = (next: Music | null) => {
     audio.current?.pause()
-    if (music) URL.revokeObjectURL(music.url)
-    setMusic(null)
+    if (music?.file) URL.revokeObjectURL(music.url)
+    setMusic(next)
+  }
+  const clearMusic = () => {
+    autoPick.current = false
+    replaceMusic(null)
   }
 
   const share = async () => {
@@ -339,7 +378,10 @@ export function MemoryVideoPage({ participants, me, nameOf, onClose }: Props) {
                   role="radio"
                   aria-checked={theme === k}
                   className={`memvideo__theme${theme === k ? ' is-active' : ''}`}
-                  onClick={() => setTheme(k)}
+                  onClick={() => {
+                    setTheme(k)
+                    if (followTheme.current) setMusicQuery(THEME_MUSIC[k])
+                  }}
                   disabled={recording}
                 >
                   <span className="memvideo__swatch" style={{ background: `linear-gradient(160deg, ${THEMES[k].bg.join(', ')})` }} />
@@ -367,37 +409,43 @@ export function MemoryVideoPage({ participants, me, nameOf, onClose }: Props) {
               </div>
               <input type="checkbox" className="switch" checked={showNames} onChange={(e) => setShowNames(e.target.checked)} disabled={recording} />
             </label>
-            <div className="memvideo__item">
-              <div>
-                <strong>Musik latar</strong>
-                <small className="memvideo__file">{music ? music.name : 'Opsional, dari file di perangkatmu'}</small>
-              </div>
-              <div className="memvideo__item-actions">
-                {music && (
-                  <button type="button" className="memvideo__icon" onClick={clearMusic} disabled={recording} aria-label="Hapus musik">
-                    <Icon name="close" size={16} />
-                  </button>
-                )}
-                <label className={`memvideo__chip${recording ? ' is-disabled' : ''}`}>
-                  <Icon name="mic" size={16} />
-                  {music ? 'Ganti' : 'Pilih'}
-                  <input
-                    type="file"
-                    accept="audio/*"
-                    disabled={recording}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0]
-                      e.target.value = ''
-                      if (!f) return
-                      if (music) URL.revokeObjectURL(music.url)
-                      setMusic({ url: URL.createObjectURL(f), name: f.name })
-                    }}
-                  />
-                </label>
-              </div>
-            </div>
-            <audio ref={audio} src={music?.url} preload="auto" />
           </section>
+
+          <MusicPicker
+            query={musicQuery}
+            tracks={found?.q === musicQuery ? found.tracks : null}
+            error={found?.q === musicQuery ? found.error : null}
+            selected={music?.file ? 'file' : (music?.track?.id ?? null)}
+            fileName={music?.file ? music.name : null}
+            disabled={recording}
+            videoSeconds={duration}
+            onQuery={(q) => {
+              followTheme.current = false
+              setMusicQuery(q)
+            }}
+            onPick={(t) => {
+              autoPick.current = false
+              followTheme.current = false
+              replaceMusic({ url: api.musicUrl(t.id), name: t.title, track: t })
+            }}
+            onFile={(f) => {
+              autoPick.current = false
+              followTheme.current = false
+              replaceMusic({ url: URL.createObjectURL(f), name: f.name, file: true })
+            }}
+            onClear={clearMusic}
+          />
+          <audio
+            ref={audio}
+            src={music?.url}
+            preload="auto"
+            // A new track while the preview runs joins in at the current spot.
+            onLoadedData={(e) => {
+              if (!playing || recording) return
+              e.currentTarget.currentTime = currentT()
+              void e.currentTarget.play()
+            }}
+          />
 
           {canRecord ? (
             <button type="button" className="memvideo__record" onClick={record} disabled={recording || loading}>

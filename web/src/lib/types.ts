@@ -155,6 +155,20 @@ export interface StickerUse {
 }
 
 /** One calendar day of the chat; mirrors api/internal/server/memories.go. */
+/** Background music from Openverse (Creative Commons). */
+export interface Track {
+  id: string
+  title: string
+  creator: string
+  /** Seconds; 0 when unknown. */
+  duration: number
+  /** e.g. "CC BY-NC 3.0" */
+  license: string
+  licenseUrl: string
+  /** The track's page at its provider, for credit. */
+  sourceUrl: string
+}
+
 export interface Memory {
   day: string
   yearsAgo?: number
