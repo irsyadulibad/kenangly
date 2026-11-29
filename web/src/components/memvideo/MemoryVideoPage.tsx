@@ -64,7 +64,7 @@ export function MemoryVideoPage({ participants, me, nameOf, onClose }: Props) {
   const [progress, setProgress] = useState(0)
   const [recording, setRecording] = useState(false)
   const [result, setResult] = useState<{ url: string; file: File } | null>(null)
-  const [music, setMusic] = useState<string | null>(null)
+  const [music, setMusic] = useState<{ url: string; name: string } | null>(null)
   const [duration, setDuration] = useState(0)
 
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -269,6 +269,12 @@ export function MemoryVideoPage({ participants, me, nameOf, onClose }: Props) {
     return () => document.removeEventListener('keydown', onKey)
   }, [onClose, recording])
 
+  const clearMusic = () => {
+    audio.current?.pause()
+    if (music) URL.revokeObjectURL(music.url)
+    setMusic(null)
+  }
+
   const share = async () => {
     if (!result) return
     try {
@@ -323,66 +329,96 @@ export function MemoryVideoPage({ participants, me, nameOf, onClose }: Props) {
         </div>
 
         <div className="memvideo__panel">
-          <fieldset className="segmented">
-            <legend>Tema</legend>
-            <div className="segmented__options">
+          <section className="memvideo__card">
+            <h2 className="memvideo__label">Tema</h2>
+            <div className="memvideo__themes" role="radiogroup" aria-label="Tema">
               {(Object.keys(THEMES) as ThemeKey[]).map((k) => (
-                <button key={k} type="button" aria-pressed={theme === k} className={theme === k ? 'is-active' : ''} onClick={() => setTheme(k)} disabled={recording}>
+                <button
+                  key={k}
+                  type="button"
+                  role="radio"
+                  aria-checked={theme === k}
+                  className={`memvideo__theme${theme === k ? ' is-active' : ''}`}
+                  onClick={() => setTheme(k)}
+                  disabled={recording}
+                >
+                  <span className="memvideo__swatch" style={{ background: `linear-gradient(160deg, ${THEMES[k].bg.join(', ')})` }} />
                   {THEMES[k].label}
                 </button>
               ))}
             </div>
-          </fieldset>
+          </section>
 
-          <div className="memvideo__row">
-            <button type="button" className="wrapped__secondary" onClick={() => setAnchor((a) => a + 1)} disabled={recording || anchors.length < 2}>
-              <Icon name="shuffle" size={16} />
-              Ganti potongan obrolan
-            </button>
-            <label className="wrapped__names">
-              <input type="checkbox" checked={showNames} onChange={(e) => setShowNames(e.target.checked)} disabled={recording} />
-              Tampilkan nama
+          <section className="memvideo__card memvideo__list">
+            <div className="memvideo__item">
+              <div>
+                <strong>Potongan obrolan</strong>
+                <small>{anchors.length > 1 ? `${(anchor % anchors.length) + 1} dari ${anchors.length}` : 'Hanya satu potongan'}</small>
+              </div>
+              <button type="button" className="memvideo__chip" onClick={() => setAnchor((a) => a + 1)} disabled={recording || anchors.length < 2}>
+                <Icon name="shuffle" size={16} />
+                Ganti
+              </button>
+            </div>
+            <label className="memvideo__item">
+              <div>
+                <strong>Tampilkan nama</strong>
+                <small>{showNames ? `${nameOf(me)} & ${nameOf(other)}` : 'Aku & Kamu'}</small>
+              </div>
+              <input type="checkbox" className="memvideo__switch" checked={showNames} onChange={(e) => setShowNames(e.target.checked)} disabled={recording} />
             </label>
-          </div>
-
-          <label className="memvideo__music">
-            <Icon name="mic" size={16} />
-            <span>{music ? 'Ganti musik latar' : 'Tambah musik latar (opsional)'}</span>
-            <input
-              type="file"
-              accept="audio/*"
-              disabled={recording}
-              onChange={(e) => {
-                const f = e.target.files?.[0]
-                if (!f) return
-                if (music) URL.revokeObjectURL(music)
-                setMusic(URL.createObjectURL(f))
-              }}
-            />
-          </label>
-          {music && (
-            <button type="button" className="memories__reset" onClick={() => setMusic(null)} disabled={recording}>
-              Hapus musik
-            </button>
-          )}
-          <audio ref={audio} src={music ?? undefined} preload="auto" />
+            <div className="memvideo__item">
+              <div>
+                <strong>Musik latar</strong>
+                <small className="memvideo__file">{music ? music.name : 'Opsional, dari file di perangkatmu'}</small>
+              </div>
+              <div className="memvideo__item-actions">
+                {music && (
+                  <button type="button" className="memvideo__icon" onClick={clearMusic} disabled={recording} aria-label="Hapus musik">
+                    <Icon name="close" size={16} />
+                  </button>
+                )}
+                <label className={`memvideo__chip${recording ? ' is-disabled' : ''}`}>
+                  <Icon name="mic" size={16} />
+                  {music ? 'Ganti' : 'Pilih'}
+                  <input
+                    type="file"
+                    accept="audio/*"
+                    disabled={recording}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0]
+                      e.target.value = ''
+                      if (!f) return
+                      if (music) URL.revokeObjectURL(music.url)
+                      setMusic({ url: URL.createObjectURL(f), name: f.name })
+                    }}
+                  />
+                </label>
+              </div>
+            </div>
+            <audio ref={audio} src={music?.url} preload="auto" />
+          </section>
 
           {canRecord ? (
-            <button type="button" className="wrapped__primary memvideo__record" onClick={record} disabled={recording || loading}>
+            <button type="button" className="memvideo__record" onClick={record} disabled={recording || loading}>
               <span className="memvideo__dot" />
-              {recording ? 'Merekam…' : `Rekam video (${duration ? Math.round(duration) : '…'} detik)`}
+              <span>
+                {recording ? `Merekam… ${Math.round(progress * 100)}%` : 'Rekam video'}
+                <small>{duration ? `${Math.round(duration)} detik` : 'Menyiapkan…'}</small>
+              </span>
             </button>
           ) : (
             <p className="memories__empty">Browser ini belum bisa merekam video dari halaman. Coba Chrome atau Safari terbaru.</p>
           )}
-          <p className="wrapped__note memvideo__note">
-            Video direkam langsung di perangkatmu secara real-time, jadi biarkan layar tetap menyala sampai selesai. Tidak ada yang diunggah.
+          <p className="memvideo__note">
+            Direkam langsung di perangkatmu secara real-time, jadi biarkan layar tetap menyala sampai selesai. Tidak ada yang diunggah.
           </p>
 
           {result && (
-            <div className="memvideo__result">
+            <section className="memvideo__card memvideo__result">
+              <h2 className="memvideo__label">Hasil</h2>
               <video src={result.url} controls playsInline />
-              <div className="wrapped__bulk">
+              <div className="memvideo__result-actions">
                 {canShare && (
                   <button type="button" className="wrapped__primary" onClick={share}>
                     <Icon name="share" size={18} />
@@ -394,7 +430,7 @@ export function MemoryVideoPage({ participants, me, nameOf, onClose }: Props) {
                   Unduh {result.file.name.endsWith('.mp4') ? 'MP4' : 'WebM'}
                 </a>
               </div>
-            </div>
+            </section>
           )}
         </div>
       </div>
