@@ -78,3 +78,56 @@ export interface SeekResult {
   seq: number
   sentAt: string
 }
+
+// Mirrors api/internal/server/stats.go. Days are "YYYY-MM-DD" in the requested offset.
+
+export interface DayRange {
+  days: number
+  from: string
+  to: string
+}
+
+export interface PersonStats {
+  name: string
+  messages: number
+  words: number
+  stickers: number
+  voice: number
+  /** Photos, videos and video notes. */
+  media: number
+  deleted: number
+  /** First messages after 6+ hours of quiet. */
+  starts: number
+  replyMedianSec: number | null
+  /** Replies sent within 5 minutes, 0–100. */
+  replyFastPct: number | null
+}
+
+export interface MonthStats {
+  month: string
+  counts: Record<string, number>
+  total: number
+}
+
+export interface CountStat {
+  key: string
+  count: number
+}
+
+export interface Stats {
+  offsetMinutes: number
+  total: number
+  firstDay: string
+  lastDay: string
+  days: number
+  activeDays: number
+  longestStreak: DayRange
+  longestGap: DayRange
+  busiestDay: { day: string; count: number }
+  people: PersonStats[]
+  months: MonthStats[]
+  /** [weekday, Monday = 0][hour] */
+  heatmap: number[][]
+  types: CountStat[]
+  topEmoji: CountStat[]
+}

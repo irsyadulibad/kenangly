@@ -22,6 +22,7 @@ interface Props {
   total: number
   firstAt: string | null
   lastAt: string | null
+  onOpenStats: () => void
 }
 
 /** ?seq=N opens the chat at that message, so a position can be bookmarked. */
@@ -50,7 +51,7 @@ interface ChatWindow {
   id: number
 }
 
-export function ChatView({ me, participants, onChangeMe, names, nameOf, onChangeName, total, firstAt, lastAt }: Props) {
+export function ChatView({ me, participants, onChangeMe, names, nameOf, onChangeName, total, firstAt, lastAt, onOpenStats }: Props) {
   const [win, setWin] = useState<ChatWindow | null>(null)
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [loadingNewer, setLoadingNewer] = useState(false)
@@ -175,11 +176,13 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
   return (
     <div className="chat">
       <header className="chat-header">
-        <div className="avatar">{otherName ? [...otherName][0].toUpperCase() : '?'}</div>
-        <div className="chat-header__text">
-          <strong>{otherName ?? 'Chat'}</strong>
-          <small>{total.toLocaleString('id-ID')} pesan</small>
-        </div>
+        <button type="button" className="chat-header__who" onClick={onOpenStats} aria-label="Lihat statistik chat">
+          <span className="avatar">{otherName ? [...otherName][0].toUpperCase() : '?'}</span>
+          <span className="chat-header__text">
+            <strong>{otherName ?? 'Chat'}</strong>
+            <small>{total.toLocaleString('id-ID')} pesan · statistik ›</small>
+          </span>
+        </button>
         <div className="chat-header__actions">
           <button
             type="button"

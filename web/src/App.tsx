@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ChatView } from './components/ChatView'
+import { StatsPage } from './components/stats/StatsPage'
 import { TimeZoneProvider } from './components/TimeZoneProvider'
 import { api } from './lib/api'
 import type { Health } from './lib/types'
@@ -17,6 +18,9 @@ function loadNames(): Record<string, string> {
   }
 }
 
+const STATS_PATH = '/stats'
+const isStatsPath = () => location.pathname === STATS_PATH
+
 /** Default POV (right-hand bubbles). Override with VITE_ME in web/.env.local. */
 const DEFAULT_ME = import.meta.env.VITE_ME ?? 'Irsyad'
 
@@ -32,6 +36,27 @@ function App() {
   const [error, setError] = useState<string | null>(null)
   const [me, setMe] = useState<string | null>(null)
   const [names, setNames] = useState(loadNames)
+  const [statsOpen, setStatsOpen] = useState(isStatsPath)
+
+  useEffect(() => {
+    const onPop = () => setStatsOpen(isStatsPath())
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
+
+  const openStats = useCallback(() => {
+    history.pushState({ fromChat: true }, '', STATS_PATH)
+    setStatsOpen(true)
+  }, [])
+
+  const closeStats = useCallback(() => {
+    // Back to the exact chat URL (and ?seq) we came from, when there is one.
+    if (history.state?.fromChat) history.back()
+    else {
+      history.replaceState(null, '', '/')
+      setStatsOpen(false)
+    }
+  }, [])
 
   useEffect(() => {
     api
@@ -74,7 +99,10 @@ function App() {
         total={health.messages}
         firstAt={health.firstAt}
         lastAt={health.lastAt}
+        onOpenStats={openStats}
       />
+      {/* Overlays the chat so its scroll position survives the round trip. */}
+      {statsOpen && <StatsPage participants={health.participants} me={me} nameOf={nameOf} onClose={closeStats} />}
     </TimeZoneProvider>
   )
 }

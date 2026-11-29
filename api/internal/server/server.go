@@ -18,6 +18,7 @@ type Server struct {
 	db        *sql.DB
 	mediaRoot *os.Root // nil when no media root is configured
 	web       fs.FS    // nil when no frontend build is embedded
+	stats     statsCache
 }
 
 // New builds the server. mediaRoot and web may be nil.
@@ -32,6 +33,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/messages", s.handleMessages)
 	mux.HandleFunc("GET /api/search", s.handleSearch)
 	mux.HandleFunc("GET /api/seek", s.handleSeek)
+	mux.HandleFunc("GET /api/stats", s.handleStats)
 	mux.HandleFunc("GET /media/{id}", s.handleMedia)
 	if s.web != nil {
 		mux.Handle("/", spa(s.web))

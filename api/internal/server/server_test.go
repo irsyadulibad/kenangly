@@ -35,14 +35,7 @@ CREATE VIRTUAL TABLE messages_fts USING fts5(
 // alternating between two senders. Message 7 also says "Kopi Susu".
 func newTestServer(t *testing.T, n int) http.Handler {
 	t.Helper()
-	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "chat.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	if _, err := db.Exec(testSchema); err != nil {
-		t.Fatal(err)
-	}
+	db := newTestDB(t)
 	for i := 1; i <= n; i++ {
 		sender := []string{"Irsyad", "caacaww"}[i%2]
 		body := fmt.Sprintf("pesan %d", i)
@@ -59,6 +52,19 @@ func newTestServer(t *testing.T, n int) http.Handler {
 		t.Fatal(err)
 	}
 	return New(db, nil, nil).Handler()
+}
+
+func newTestDB(t *testing.T) *sql.DB {
+	t.Helper()
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "chat.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if _, err := db.Exec(testSchema); err != nil {
+		t.Fatal(err)
+	}
+	return db
 }
 
 func get[T any](t *testing.T, h http.Handler, target string, wantStatus int) T {
@@ -186,4 +192,79 @@ func TestHealth(t *testing.T) {
 	if got["messages"] != float64(3) || got["firstAt"] != "2025-01-01T00:01:00Z" || got["lastAt"] != "2025-01-01T00:03:00Z" {
 		t.Errorf("health = %v", got)
 	}
+}
+
+func TestStats(t *testing.T) {
+	db := newTestDB(t)
+	exec := func(seq int, at, sender, typ, body string) {
+		t.Helper()
+		var s, b any
+		if sender != "" {
+			s = sender
+		}
+		if body != "" {
+			b = body
+		}
+		if _, err := db.Exec(`INSERT INTO messages (seq, sent_at, sender, type, body) VALUES (?, ?, ?, ?, ?)`,
+			seq, at, s, typ, b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// In WITA (+08:00): Mon 6 Jan 2025 has three messages, Tue 7 has one,
+	// 8–9 are silent and Fri 10 has one.
+	exec(1, "2025-01-05T23:30:00Z", "A", "text", "halo 😂😂 apa kabar") // Mon 07:30
+	exec(2, "2025-01-05T23:35:00Z", "B", "text", "baik 😂")            // reply after 5m
+	exec(3, "2025-01-06T01:00:00Z", "B", "sticker", "")
+	exec(4, "2025-01-07T02:00:00Z", "A", "deleted", "")        // Tue 10:00, after >6h → start
+	exec(5, "2025-01-07T03:00:00Z", "", "system", "pinned")    // ignored for people
+	exec(6, "2025-01-10T04:00:00Z", "B", "image", "lihat ini") // Fri 12:00
+
+	h := New(db, nil, nil).Handler()
+	st := get[Stats](t, h, "/api/stats?offset=480", http.StatusOK)
+
+	if st.Total != 6 || st.FirstDay != "2025-01-06" || st.LastDay != "2025-01-10" || st.Days != 5 || st.ActiveDays != 3 {
+		t.Errorf("totals: %+v", st)
+	}
+	if st.LongestStreak != (DayRange{2, "2025-01-06", "2025-01-07"}) {
+		t.Errorf("streak %+v", st.LongestStreak)
+	}
+	if st.LongestGap != (DayRange{2, "2025-01-08", "2025-01-09"}) {
+		t.Errorf("gap %+v", st.LongestGap)
+	}
+	if st.BusiestDay != (DayCount{"2025-01-06", 3}) {
+		t.Errorf("busiest %+v", st.BusiestDay)
+	}
+	if st.Heatmap[0][7] != 2 || st.Heatmap[4][12] != 1 {
+		t.Errorf("heatmap Mon07=%d Fri12=%d", st.Heatmap[0][7], st.Heatmap[4][12])
+	}
+	if len(st.Months) != 1 || st.Months[0].Counts["B"] != 3 || st.Months[0].Total != 6 {
+		t.Errorf("months %+v", st.Months)
+	}
+	if len(st.TopEmoji) != 1 || st.TopEmoji[0] != (Count{"😂", 3}) {
+		t.Errorf("emoji %+v", st.TopEmoji)
+	}
+
+	if len(st.People) != 2 || st.People[0].Name != "B" {
+		t.Fatalf("people %+v", st.People)
+	}
+	a, b := st.People[1], st.People[0]
+	if a.Messages != 2 || a.Words != 4 || a.Deleted != 1 || a.Starts != 2 {
+		t.Errorf("A = %+v", a)
+	}
+	if b.Messages != 3 || b.Stickers != 1 || b.Media != 1 || b.Starts != 1 {
+		t.Errorf("B = %+v", b)
+	}
+	if b.ReplyMedianSec == nil || *b.ReplyMedianSec != 300 {
+		t.Errorf("B reply median %v, want 300", b.ReplyMedianSec)
+	}
+	if b.ReplyFastPct == nil || *b.ReplyFastPct != 100 {
+		t.Errorf("B fast replies %v, want 100", b.ReplyFastPct)
+	}
+
+	// Same data in UTC puts message 1 on Sunday 5 Jan.
+	utc := get[Stats](t, h, "/api/stats", http.StatusOK)
+	if utc.FirstDay != "2025-01-05" || utc.Heatmap[6][23] != 2 {
+		t.Errorf("utc: firstDay %s, Sun23=%d", utc.FirstDay, utc.Heatmap[6][23])
+	}
+	get[map[string]string](t, h, "/api/stats?offset=9999", http.StatusBadRequest)
 }

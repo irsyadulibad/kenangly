@@ -27,6 +27,22 @@ function deviceLabel(): string {
   return `Perangkat (${offset ?? tz})`
 }
 
+const fixedOffsets: Record<Exclude<TimeZoneChoice, 'device'>, number> = {
+  'Asia/Jakarta': 7 * 60,
+  'Asia/Makassar': 8 * 60,
+  'Asia/Jayapura': 9 * 60,
+}
+
+/** Minutes east of UTC; Indonesian zones have no DST, so this is constant. */
+export function offsetMinutes(choice: TimeZoneChoice): number {
+  return choice === 'device' ? -new Date().getTimezoneOffset() : fixedOffsets[choice]
+}
+
+/** "WITA (GMT+8)", "Perangkat (WIB)", … */
+export function choiceLabel(choice: TimeZoneChoice): string {
+  return timeZoneOptions.find((o) => o.value === choice)?.label ?? choice
+}
+
 export const STORAGE_KEY = 'personal-chat:timezone'
 
 export function loadChoice(): TimeZoneChoice {
