@@ -142,10 +142,6 @@ export function ResultScreen({ url, file, colors, subtitle, seconds, track, canS
         </div>
 
         <div className="result__info">
-          <span className="result__kicker">
-            <Icon name="sparkle" size={14} />
-            Selesai direkam
-          </span>
           <h2 className="result__title">Video kenanganmu siap!</h2>
           <p className="result__sub">{subtitle}</p>
           <div className="result__chips">

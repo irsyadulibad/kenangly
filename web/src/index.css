@@ -5554,26 +5554,8 @@ label.memvideo__item {
   }
 }
 
-.result__kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.3rem 0.75rem;
-  border: 1px solid rgb(255 255 255 / 0.18);
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.08);
-  font-size: 0.75rem;
-  font-weight: 650;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.result__kicker svg {
-  color: #ffe08a;
-}
-
 .result__title {
-  margin: 0.2rem 0 0;
+  margin: 0;
   font-size: clamp(1.9rem, 6vw, 2.8rem);
   font-weight: 800;
   line-height: 1.08;
