@@ -513,20 +513,202 @@ body {
 
 /* ---------- media ---------- */
 
-.media-image,
-.media-video {
-  display: block;
-  max-width: 100%;
-  max-height: 22rem;
-  margin: -0.1rem -0.25rem 0.25rem -0.35rem;
-  border-radius: calc(var(--radius) - 4px);
+/* Photos, videos and albums fill the bubble edge to edge, like WhatsApp. */
+.bubble:has(> .media-frame, > .album) {
+  width: min(300px, 72vw);
+  padding: 3px;
 }
 
-.media-audio {
+.bubble:has(> .media-frame, > .album) > .sender {
+  margin: 0;
+  padding: 0.2rem 0.45rem 0.25rem;
+}
+
+.bubble:has(> .media-frame, > .album) > .text {
+  padding: 0.3rem 0.45rem 0.35rem 0.5rem;
+}
+
+.media-frame {
+  position: relative;
   display: block;
-  width: min(17rem, 70vw);
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--radius) - 3px);
+  overflow: hidden;
+  background: var(--placeholder);
+  cursor: pointer;
+}
+
+.media-frame :is(img, video) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.media-frame:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+
+.media-frame__play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin: auto;
+  padding-left: 3px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.45);
+  color: #fff;
+}
+
+.media-frame__dur {
+  position: absolute;
+  left: 8px;
+  bottom: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #fff;
+  font-size: 0.72rem;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.7);
+}
+
+/* Time over the photo when there is no caption. */
+.meta--overlay {
+  right: 9px;
+  bottom: 8px;
+  padding: 3px 6px;
+  border-radius: 10px;
+  background: rgb(0 0 0 / 0.38);
+  color: #fff !important;
+  pointer-events: none;
+}
+
+.album {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  border-radius: calc(var(--radius) - 3px);
+  overflow: hidden;
+}
+
+.album__cell {
+  position: relative;
+  aspect-ratio: 1;
+}
+
+.album__cell .media-frame {
+  height: 100%;
+  border-radius: 0;
+}
+
+.album__more {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: rgb(0 0 0 / 0.5);
+  color: #fff;
+  font: inherit;
+  font-size: 1.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Voice notes */
+
+.voice {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: min(17rem, 66vw);
+  padding-top: 0.1rem;
+  color: var(--muted);
+}
+
+.bubble--out .voice {
+  color: var(--out-meta);
+}
+
+.voice__play {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 40px;
   height: 40px;
-  margin-bottom: 0.15rem;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.voice__play:hover {
+  background: var(--placeholder);
+}
+
+.voice__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+  padding-top: 0.5rem;
+}
+
+.voice__seek {
+  width: 100%;
+  height: 4px;
+  margin: 0;
+  border-radius: 2px;
+  background:
+    linear-gradient(var(--accent), var(--accent)) 0 / var(--progress, 0%) 100% no-repeat,
+    color-mix(in srgb, currentColor 30%, transparent);
+  appearance: none;
+  cursor: pointer;
+}
+
+.voice__seek::-webkit-slider-thumb {
+  width: 13px;
+  height: 13px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  appearance: none;
+}
+
+.voice__seek::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.voice__info {
+  display: flex;
+  gap: 0.5rem;
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.voice__speed {
+  flex-shrink: 0;
+  align-self: center;
+  padding: 0.15rem 0.45rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--placeholder);
+  color: inherit;
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .media-placeholder {
@@ -1745,9 +1927,8 @@ a.file-row__name:hover {
   font-weight: 500;
 }
 
-.file-row audio {
+.file-row .voice {
   width: 100%;
-  height: 36px;
 }
 
 .file-row__chat {
@@ -1879,4 +2060,26 @@ a.file-row__name:hover {
 .gallery__tabs .chip {
   padding: 0.35rem 0.7rem;
   font-size: 0.8rem;
+}
+
+.lightbox__count {
+  flex-shrink: 0;
+  padding: 0 0.5rem;
+  color: rgb(255 255 255 / 0.75);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Voice notes: the time shares the duration's line instead of adding one. */
+.bubble:has(> .voice) {
+  padding-bottom: 0.3rem;
+}
+
+.bubble:has(> .voice) > .text--meta-only {
+  height: 0;
+}
+
+.bubble:has(> .voice) .voice__speed {
+  align-self: flex-start;
+  margin-top: 0.55rem;
 }

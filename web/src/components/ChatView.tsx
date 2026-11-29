@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso'
 import { api } from '../lib/api'
 import { useTimeZone } from '../lib/timezone'
+import { groupRows, isVisual, rowHas, rowLast } from '../lib/rows'
 import type { Message } from '../lib/types'
+import { Lightbox } from './gallery/Lightbox'
+import { useViewer } from './gallery/useViewer'
 import { Icon } from './Icon'
 import { MessageItem } from './MessageItem'
 import { SearchPanel } from './SearchPanel'
@@ -11,6 +14,8 @@ import { SettingsMenu } from './SettingsMenu'
 const PAGE = 150
 const HIGHLIGHT_MS = 2500
 const NOTICE_MS = 4000
+/** Virtuoso index of the first row in a fresh window; older pages count down from it. */
+const BASE_INDEX = 1_000_000
 
 interface Props {
   me: string
@@ -51,6 +56,8 @@ interface ChatWindow {
   align: 'center' | 'start'
   /** Bumped on every jump so Virtuoso remounts at the new position. */
   id: number
+  /** Virtuoso index of the first row (see BASE_INDEX). */
+  base: number
 }
 
 export function ChatView({ me, participants, onChangeMe, names, nameOf, onChangeName, total, firstAt, lastAt, onOpenStats, jump }: Props) {
@@ -76,7 +83,7 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
     api
       .messages(target == null ? undefined : { around: target }, PAGE)
       .then((page) => {
-        setWin((prev) => ({ ...page, target, align, id: (prev?.id ?? 0) + 1 }))
+        setWin((prev) => ({ ...page, target, align, id: (prev?.id ?? 0) + 1, base: BASE_INDEX }))
         setHighlight(highlight ? target : null)
         setError(null)
       })
@@ -101,7 +108,12 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
     return () => clearTimeout(t)
   }, [notice])
 
-  const messages = win?.messages ?? []
+  const messages = useMemo(() => win?.messages ?? [], [win])
+  const rows = useMemo(() => groupRows(messages, fmt.dayKey), [messages, fmt])
+  // Photos/videos in the loaded window, for swiping in the viewer.
+  const visual = useMemo(() => messages.filter(isVisual), [messages])
+  const viewer = useViewer()
+  const openMedia = viewer.show
 
   const loadOlder = useCallback(() => {
     if (!win || loadingOlder || !win.hasOlder || win.messages.length === 0) return
@@ -109,11 +121,18 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
     api
       .messages({ before: win.messages[0].seq }, PAGE)
       .then((page) =>
-        setWin((w) => w && { ...w, messages: [...page.messages, ...w.messages], hasOlder: page.hasOlder }),
+        setWin((w) => {
+          if (!w) return w
+          const messages = [...page.messages, ...w.messages]
+          // Prepending must lower the first index by exactly the rows added,
+          // or Virtuoso loses the scroll position.
+          const added = groupRows(messages, fmt.dayKey).length - groupRows(w.messages, fmt.dayKey).length
+          return { ...w, messages, hasOlder: page.hasOlder, base: w.base - added }
+        }),
       )
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoadingOlder(false))
-  }, [win, loadingOlder])
+  }, [win, loadingOlder, fmt])
 
   const loadNewer = useCallback(() => {
     if (!win || loadingNewer || !win.hasNewer || win.messages.length === 0) return
@@ -174,10 +193,10 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
 
   const other = participants.find((p) => p !== me)
   const otherName = other ? nameOf(other) : undefined
-  const targetIndex = win.target == null ? -1 : messages.findIndex((m) => m.seq === win.target)
-  // seq is contiguous, so it doubles as Virtuoso's absolute index and keeps
-  // the scroll position stable when older pages are prepended.
-  const firstItemIndex = messages[0]?.seq ?? 0
+  const target = win.target
+  const targetIndex = target == null ? -1 : rows.findIndex((r) => rowHas(r, target))
+  const firstItemIndex = win.base
+  const viewerIndex = viewer.open == null ? -1 : visual.findIndex((m) => m.seq === viewer.open)
 
   return (
     <div className="chat">
@@ -239,31 +258,34 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
             key={win.id}
             ref={virtuoso}
             className="chat-scroller"
-            data={messages}
+            data={rows}
             firstItemIndex={firstItemIndex}
             initialTopMostItemIndex={
-              targetIndex >= 0 ? { index: targetIndex, align: win.align } : messages.length - 1
+              targetIndex >= 0 ? { index: targetIndex, align: win.align } : rows.length - 1
             }
-            computeItemKey={(_, m) => m.seq}
+            computeItemKey={(_, r) => r.m.seq}
             startReached={loadOlder}
             endReached={loadNewer}
             increaseViewportBy={{ top: 1200, bottom: 600 }}
             atBottomStateChange={setAtBottom}
             isScrolling={setScrolling}
             rangeChanged={({ startIndex }) => {
-              const m = messages[startIndex - firstItemIndex]
-              if (m) setFloatingAt(m.sentAt)
+              const r = rows[startIndex - firstItemIndex]
+              if (r) setFloatingAt(r.m.sentAt)
             }}
-            itemContent={(index, m) => {
+            itemContent={(index, r) => {
               const i = index - firstItemIndex
+              const before = rows[i - 1]
               return (
                 <MessageItem
-                  m={m}
-                  prev={messages[i - 1]}
-                  next={messages[i + 1]}
+                  m={r.m}
+                  album={r.album}
+                  prev={before && rowLast(before)}
+                  next={rows[i + 1]?.m}
                   me={me}
                   nameOf={nameOf}
-                  highlight={m.seq === highlight}
+                  highlight={highlight != null && rowHas(r, highlight)}
+                  onOpenMedia={openMedia}
                 />
               )
             }}
@@ -298,6 +320,17 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
           <Icon name="arrowDown" size={20} />
         </button>
       </div>
+
+      {viewerIndex >= 0 && (
+        <Lightbox
+          items={visual}
+          index={viewerIndex}
+          onIndex={(i) => viewer.setOpen(visual[i].seq)}
+          onClose={viewer.close}
+          me={me}
+          nameOf={nameOf}
+        />
+      )}
 
       <SearchPanel
         open={searchOpen}

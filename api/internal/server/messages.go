@@ -36,6 +36,10 @@ type Attachment struct {
 	Size     *int64  `json:"size"`
 	// Available is true when the file was linked to a path on disk.
 	Available bool `json:"available"`
+	// From link-media's probe; nil when unknown.
+	Width    *int     `json:"width"`
+	Height   *int     `json:"height"`
+	Duration *float64 `json:"duration"` // seconds
 }
 
 // MessagePage is a window of messages plus cursors to continue in either direction.
@@ -118,7 +122,8 @@ const selectMessages = `
 	SELECT m.seq, m.sent_at, m.sender, m.type, m.body,
 	       m.is_edited, m.is_omitted, m.is_view_once,
 	       m.latitude, m.longitude, m.event, m.actor,
-	       a.id, a.filename, a.kind, a.mime_type, a.size_bytes, a.rel_path IS NOT NULL
+	       a.id, a.filename, a.kind, a.mime_type, a.size_bytes, a.rel_path IS NOT NULL,
+	       json_extract(a.meta, '$.w'), json_extract(a.meta, '$.h'), json_extract(a.meta, '$.dur')
 	FROM messages m
 	LEFT JOIN attachments a ON a.id = m.attachment_id`
 
@@ -173,12 +178,15 @@ func scanMessage(rows *sql.Rows) (Message, error) {
 		aMime     *string
 		aSize     *int64
 		available sql.NullBool
+		w, h      *int
+		dur       *float64
 	)
 	err := rows.Scan(
 		&m.Seq, &m.SentAt, &m.Sender, &m.Type, &m.Body,
 		&m.IsEdited, &m.IsOmitted, &m.IsViewOnce,
 		&m.Latitude, &m.Longitude, &m.Event, &m.Actor,
 		&aID, &aName, &aKind, &aMime, &aSize, &available,
+		&w, &h, &dur,
 	)
 	if err != nil {
 		return m, err
@@ -191,6 +199,9 @@ func scanMessage(rows *sql.Rows) (Message, error) {
 			MimeType:  aMime,
 			Size:      aSize,
 			Available: available.Bool,
+			Width:     w,
+			Height:    h,
+			Duration:  dur,
 		}
 	}
 	return m, nil

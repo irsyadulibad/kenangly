@@ -12,16 +12,17 @@ interface Props {
   index: number
   onIndex: (i: number) => void
   onClose: () => void
-  onShowInChat: (seq: number) => void
+  /** Omitted when the viewer is opened from the chat itself. */
+  onShowInChat?: (seq: number) => void
   /** Called when stepping past the last loaded item. */
-  onNeedMore: () => void
-  hasMore: boolean
+  onNeedMore?: () => void
+  hasMore?: boolean
   me: string
   nameOf: (original: string) => string
 }
 
 /** Full-screen photo/video viewer. Index order matches the grid (newest first). */
-export function Lightbox({ items, index, onIndex, onClose, onShowInChat, onNeedMore, hasMore, me, nameOf }: Props) {
+export function Lightbox({ items, index, onIndex, onClose, onShowInChat, onNeedMore, hasMore = false, me, nameOf }: Props) {
   const { fmt } = useTimeZone()
   const m = items[index]
   const swipeFrom = useRef<number | null>(null)
@@ -32,7 +33,7 @@ export function Lightbox({ items, index, onIndex, onClose, onShowInChat, onNeedM
     const i = index + delta
     if (i < 0) return
     if (i >= items.length) {
-      if (hasMore) onNeedMore()
+      if (hasMore) onNeedMore?.()
       return
     }
     onIndex(i)
@@ -40,7 +41,7 @@ export function Lightbox({ items, index, onIndex, onClose, onShowInChat, onNeedM
 
   // Load ahead so "next" never dead-ends at a page boundary.
   useEffect(() => {
-    if (index >= items.length - 3 && hasMore) onNeedMore()
+    if (index >= items.length - 3 && hasMore) onNeedMore?.()
   }, [index, items.length, hasMore, onNeedMore])
 
   useEffect(() => {
@@ -86,9 +87,15 @@ export function Lightbox({ items, index, onIndex, onClose, onShowInChat, onNeedM
             {fmt.dayLabel(m.sentAt)} · {fmt.time(m.sentAt)}
           </small>
         </div>
-        <button type="button" className="lightbox__chat" onClick={() => onShowInChat(m.seq)}>
-          Lihat di chat
-        </button>
+        {onShowInChat ? (
+          <button type="button" className="lightbox__chat" onClick={() => onShowInChat(m.seq)}>
+            Lihat di chat
+          </button>
+        ) : (
+          <span className="lightbox__count">
+            {index + 1} / {items.length}
+          </span>
+        )}
       </header>
 
       <div className="lightbox__stage">

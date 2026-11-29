@@ -23,6 +23,11 @@ export interface Attachment {
   mimeType: string | null
   size: number | null
   available: boolean
+  /** From link-media's probe; null when unknown. */
+  width: number | null
+  height: number | null
+  /** Seconds, for video and audio. */
+  duration: number | null
 }
 
 export interface Message {

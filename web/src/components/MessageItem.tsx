@@ -4,7 +4,7 @@ import { isJumboEmoji, minutesBetween, type Formatters } from '../lib/format'
 import { useTimeZone } from '../lib/timezone'
 import type { Message } from '../lib/types'
 import { Icon } from './Icon'
-import { MessageMedia, RichText } from './MessageContent'
+import { Album, MessageMedia, RichText, type OpenMedia } from './MessageContent'
 
 /** Consecutive messages from one sender within this window share a group. */
 const GROUP_MINUTES = 5
@@ -17,6 +17,9 @@ interface Props {
   nameOf: (original: string) => string
   /** Flash the row, e.g. after jumping to it from search. */
   highlight?: boolean
+  /** Photos/videos shown as one album; m is the first of them. */
+  album?: Message[]
+  onOpenMedia?: OpenMedia
 }
 
 function sameGroup(fmt: Formatters, a: Message | undefined, b: Message | undefined) {
@@ -40,7 +43,7 @@ const systemText: Record<string, (who: string) => string> = {
   meta_ai_notice: () => 'Info Meta AI di chat ini',
 }
 
-export const MessageItem = memo(function MessageItem({ m, prev, next, me, nameOf, highlight }: Props) {
+export const MessageItem = memo(function MessageItem({ m, prev, next, me, nameOf, highlight, album, onOpenMedia }: Props) {
   const { fmt } = useTimeZone()
   const newDay = !prev || fmt.dayKey(prev.sentAt) !== fmt.dayKey(m.sentAt)
   const separator = newDay && (
@@ -63,15 +66,17 @@ export const MessageItem = memo(function MessageItem({ m, prev, next, me, nameOf
   }
 
   const mine = m.sender === me
+  // An album's grouping and timestamp follow its last item.
+  const tail = album?.at(-1) ?? m
   const first = !sameGroup(fmt, prev, m)
-  const last = !sameGroup(fmt, m, next)
+  const last = !sameGroup(fmt, tail, next)
   const side = mine ? 'out' : 'in'
   const rowClass = `row row--${side}${first ? ' row--first' : ''}${last ? ' row--last' : ''}${highlight ? ' row--highlight' : ''}`
 
   const metaInner = (
     <>
       {m.isEdited && <span>diedit</span>}
-      <time>{fmt.time(m.sentAt)}</time>
+      <time>{fmt.time(tail.sentAt)}</time>
     </>
   )
   const meta = <span className="meta">{metaInner}</span>
@@ -141,9 +146,27 @@ export const MessageItem = memo(function MessageItem({ m, prev, next, me, nameOf
       )
       break
     default:
+      if (album || ((m.type === 'image' || m.type === 'video') && m.attachment?.available && !m.isViewOnce)) {
+        // Edge-to-edge media; without a caption the time sits on the photo.
+        content = (
+          <>
+            {album ? <Album items={album} onOpen={onOpenMedia} /> : <MessageMedia m={m} onOpen={onOpenMedia} />}
+            {!album && m.body ? (
+              <p className="text">
+                <RichText text={m.body} />
+                {spacer}
+                {meta}
+              </p>
+            ) : (
+              <span className="meta meta--overlay">{metaInner}</span>
+            )}
+          </>
+        )
+        break
+      }
       content = (
         <>
-          <MessageMedia m={m} />
+          <MessageMedia m={m} onOpen={onOpenMedia} />
           {m.body ? (
             <p className="text">
               <RichText text={m.body} />
@@ -163,7 +186,7 @@ export const MessageItem = memo(function MessageItem({ m, prev, next, me, nameOf
   return (
     <div className={rowClass}>
       {separator}
-      <div className={`bubble bubble--${side}${m.type !== 'text' ? ` bubble--${m.type}` : ''}`}>
+      <div className={`bubble bubble--${side}${album ? ' bubble--album' : m.type !== 'text' ? ` bubble--${m.type}` : ''}`}>
         {first && !mine && <span className="sender">{nameOf(m.sender!)}</span>}
         {content}
       </div>

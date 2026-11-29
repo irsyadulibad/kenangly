@@ -133,7 +133,10 @@ func runLinkMedia(ctx context.Context, args []string) error {
 		return err
 	}
 	fmt.Printf("scanned %d files (%d duplicate names ignored) in %s\n", res.Scanned, res.Duplicates, time.Since(start).Round(time.Millisecond))
-	fmt.Printf("  linked  %d\n  missing %d\n", res.Linked, res.Missing)
+	fmt.Printf("  linked  %d\n  missing %d\n  probed  %d (dimensions/duration)\n", res.Linked, res.Missing, res.Probed)
+	if !res.FFprobe {
+		fmt.Println("  note: ffprobe not found; video and audio have no dimensions/duration")
+	}
 	return nil
 }
 

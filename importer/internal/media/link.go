@@ -6,13 +6,17 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"io"
 	"io/fs"
 	"mime"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -22,11 +26,13 @@ type Result struct {
 	Duplicates int // filenames seen more than once under the root (first wins)
 	Linked     int
 	Missing    int
+	Probed     int  // files with dimensions/duration recorded in meta
+	FFprobe    bool // whether ffprobe was available for video and audio
 }
 
 // Link walks root recursively, matches files to attachments by filename and
-// records their path relative to root, plus size, MIME type and optionally a
-// SHA-256 hash. Safe to run repeatedly.
+// records their path relative to root, plus size, MIME type, dimensions and
+// duration (see Meta) and optionally a SHA-256 hash. Safe to run repeatedly.
 func Link(ctx context.Context, db *sql.DB, root string, withHash bool) (Result, error) {
 	var res Result
 
@@ -85,7 +91,7 @@ func Link(ctx context.Context, db *sql.DB, root string, withHash bool) (Result, 
 
 	upd, err := tx.PrepareContext(ctx, `
 		UPDATE attachments
-		SET rel_path = ?, mime_type = ?, size_bytes = ?, sha256 = COALESCE(?, sha256), linked_at = ?
+		SET rel_path = ?, mime_type = ?, size_bytes = ?, sha256 = COALESCE(?, sha256), meta = ?, linked_at = ?
 		WHERE id = ?`)
 	if err != nil {
 		return res, err
@@ -96,7 +102,13 @@ func Link(ctx context.Context, db *sql.DB, root string, withHash bool) (Result, 
 		return res, err
 	}
 
-	now := time.Now().Format(time.RFC3339)
+	type job struct {
+		id   int64
+		rel  string
+		info fileInfo
+		meta Meta
+	}
+	var jobs []*job
 	for _, r := range all {
 		rel, ok := files[r.name]
 		if !ok {
@@ -106,12 +118,41 @@ func Link(ctx context.Context, db *sql.DB, root string, withHash bool) (Result, 
 			}
 			continue
 		}
-
 		info, err := inspect(filepath.Join(root, filepath.FromSlash(rel)), withHash)
 		if err != nil {
 			return res, err
 		}
-		if _, err := upd.ExecContext(ctx, rel, info.mime, info.size, info.hash, now, r.id); err != nil {
+		jobs = append(jobs, &job{id: r.id, rel: rel, info: info})
+	}
+
+	// Probing spawns ffprobe per video/voice note, so run it in parallel.
+	ffprobe, _ := exec.LookPath("ffprobe")
+	res.FFprobe = ffprobe != ""
+	var wg sync.WaitGroup
+	next := make(chan *job)
+	for range max(runtime.NumCPU(), 2) {
+		wg.Go(func() {
+			for j := range next {
+				j.meta = probe(ctx, filepath.Join(root, filepath.FromSlash(j.rel)), j.info.mime, ffprobe)
+			}
+		})
+	}
+	for _, j := range jobs {
+		next <- j
+	}
+	close(next)
+	wg.Wait()
+
+	now := time.Now().Format(time.RFC3339)
+	for _, j := range jobs {
+		var meta *string
+		if !j.meta.empty() {
+			b, _ := json.Marshal(j.meta)
+			s := string(b)
+			meta = &s
+			res.Probed++
+		}
+		if _, err := upd.ExecContext(ctx, j.rel, j.info.mime, j.info.size, j.info.hash, meta, now, j.id); err != nil {
 			return res, err
 		}
 		res.Linked++

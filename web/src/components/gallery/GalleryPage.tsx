@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '../../lib/api'
 import { formatBytes } from '../../lib/format'
 import { useTimeZone } from '../../lib/timezone'
 import type { Message, StickerUse } from '../../lib/types'
 import { Icon } from '../Icon'
 import { month, num } from '../stats/format'
+import { VoicePlayer } from '../VoicePlayer'
 import { Lightbox } from './Lightbox'
 import { Sentinel } from './Sentinel'
 import { usePaged } from './usePaged'
+import { useViewer } from './useViewer'
 
 const TABS = [
   { key: 'visual', label: 'Foto & video' },
@@ -117,23 +119,8 @@ function VisualGrid({
   onViewing,
 }: ListProps & { me: string; nameOf: (n: string) => string; onViewing: (v: boolean) => void }) {
   const { items, total, hasMore, loading, error, loadMore } = usePaged('visual')
-  const [open, setOpen] = useState<number | null>(null)
+  const { open, setOpen, show, close } = useViewer()
   const groups = useByMonth(items)
-
-  // The viewer gets its own history entry so the phone's back button closes it.
-  const show = (i: number) => {
-    history.pushState({ inApp: true, viewer: true }, '', location.href)
-    setOpen(i)
-  }
-  const close = useCallback(() => {
-    if (history.state?.viewer) history.back()
-    else setOpen(null)
-  }, [])
-  useEffect(() => {
-    const onPop = () => !history.state?.viewer && setOpen(null)
-    window.addEventListener('popstate', onPop)
-    return () => window.removeEventListener('popstate', onPop)
-  }, [])
   useEffect(() => onViewing(open != null), [open, onViewing])
 
   const showInChat = (seq: number) => {
@@ -266,7 +253,7 @@ function VoiceList({ who, onShowInChat }: ListProps) {
                     <strong>{who(m.sender)}</strong> · {fmt.listDate(m.sentAt)} {fmt.time(m.sentAt)}
                   </span>
                   {m.attachment?.available ? (
-                    <audio src={api.mediaUrl(m.attachment.id)} controls preload="none" />
+                    <VoicePlayer src={api.mediaUrl(m.attachment.id)} duration={m.attachment.duration} />
                   ) : (
                     <small className="file-row__missing">File tidak ditemukan</small>
                   )}

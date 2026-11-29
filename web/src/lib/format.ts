@@ -96,6 +96,12 @@ export function isJumboEmoji(text: string): boolean {
   return graphemes.length > 0 && graphemes.length <= 3 && graphemes.every((g) => pictographic.test(g))
 }
 
+/** 75 → "1:15" */
+export const clock = (sec: number) => {
+  const s = Math.max(0, Math.round(sec))
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
 export function formatBytes(n: number | null): string {
   if (n == null) return ''
   if (n < 1024) return `${n} B`

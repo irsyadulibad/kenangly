@@ -17,7 +17,7 @@ import (
 const testSchema = `
 CREATE TABLE attachments (
   id INTEGER PRIMARY KEY, filename TEXT NOT NULL UNIQUE, kind TEXT NOT NULL,
-  rel_path TEXT, mime_type TEXT, size_bytes INTEGER
+  rel_path TEXT, mime_type TEXT, size_bytes INTEGER, meta TEXT
 );
 CREATE TABLE messages (
   id INTEGER PRIMARY KEY, seq INTEGER NOT NULL UNIQUE, sent_at TEXT NOT NULL,
@@ -296,11 +296,15 @@ func TestGallery(t *testing.T) {
 		mustExec(`INSERT INTO messages (seq, sent_at, sender, type, attachment_id) VALUES (?, '2025-01-01T00:00:00Z', ?, ?, ?)`,
 			m.seq, m.sender, m.typ, m.att)
 	}
+	mustExec(`UPDATE attachments SET meta = '{"w":640,"h":480}' WHERE id = 1`)
 	h := New(db, nil, nil).Handler()
 
 	p := get[GalleryPage](t, h, "/api/gallery?kind=visual&limit=2", http.StatusOK)
 	if p.Total != 3 || len(p.Messages) != 2 || p.Messages[0].Seq != 8 || p.Messages[1].Seq != 4 || p.NextBefore == nil || *p.NextBefore != 4 {
 		t.Fatalf("visual page 1: total=%d seqs=%v next=%v", p.Total, p.Messages, p.NextBefore)
+	}
+	if a := p.Messages[0].Attachment; a.Width == nil || *a.Width != 640 || *a.Height != 480 || a.Duration != nil {
+		t.Errorf("image meta: %+v", a)
 	}
 	if !p.Messages[0].Attachment.Available || p.Messages[1].Attachment.Available {
 		t.Errorf("available flags wrong: %+v %+v", p.Messages[0].Attachment, p.Messages[1].Attachment)
