@@ -47,7 +47,8 @@ func main() {
 		Description: "Arsip chat WhatsApp kalian",
 		Icon:        appIcon,
 		Assets:      application.AssetOptions{Handler: d, DisableLogging: true},
-		Linux:       application.LinuxOptions{ProgramName: "kenangly"},
+		// WebKit keeps its own data in ~/.local/share/<ProgramName>: not ours.
+		Linux: application.LinuxOptions{ProgramName: "kenangly-desktop"},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID:               "id.kenangly.desktop",
 			OnSecondInstanceLaunch: func(application.SecondInstanceData) { d.showWindow() },
