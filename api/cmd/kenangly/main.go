@@ -44,11 +44,7 @@ Opsi semua perintah:
 `
 
 func main() {
-	args := os.Args[1:]
-	cmd := ""
-	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
-		cmd, args = args[0], args[1:]
-	}
+	cmd, args := splitCommand(os.Args[1:])
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -121,6 +117,22 @@ func dispatch(ctx context.Context, cmd string, args []string) error {
 		return runStatus(dir)
 	}
 	return fmt.Errorf("perintah tidak dikenal: %s (lihat `%s help`)", cmd, appName)
+}
+
+// splitCommand takes out the command word, wherever it is: "--data X
+// import f.zip" works like "import f.zip --data X".
+func splitCommand(args []string) (string, []string) {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--data" || a == "-data":
+			i++ // its value
+		case strings.HasPrefix(a, "-"):
+		default:
+			return a, append(append([]string{}, args[:i]...), args[i+1:]...)
+		}
+	}
+	return "", args
 }
 
 // flags parses --data (anywhere) and returns the remaining arguments.

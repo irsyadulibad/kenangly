@@ -160,9 +160,10 @@ func isSQLite(path string) bool {
 }
 
 // extractZip unpacks the export into dest, skipping files already there
-// with the same size (so a newer export only adds what's new). Returns the
-// number of files written.
-func extractZip(path, dest string, progress func(done, total int)) (int, error) {
+// with the same size (so a newer export only adds what's new). progress, if
+// set, gets the bytes handled so far and the total, often (throttle it).
+// Returns the number of files written.
+func extractZip(path, dest string, progress func(done, total int64)) (int, error) {
 	z, err := zip.OpenReader(path)
 	if err != nil {
 		return 0, err
@@ -177,16 +178,30 @@ func extractZip(path, dest string, progress func(done, total int)) (int, error) 
 	}
 	defer root.Close()
 
-	written := 0
-	for i, f := range z.File {
-		if progress != nil {
-			progress(i+1, len(z.File))
-		}
+	var files []*zip.File
+	var total int64
+	for _, f := range z.File {
 		name := filepath.FromSlash(f.Name)
-		if f.FileInfo().IsDir() || !filepath.IsLocal(name) || !f.Mode().IsRegular() {
-			continue
+		if !f.FileInfo().IsDir() && filepath.IsLocal(name) && f.Mode().IsRegular() {
+			files = append(files, f)
+			total += int64(f.UncompressedSize64)
 		}
-		if st, err := root.Stat(name); err == nil && st.Size() == int64(f.UncompressedSize64) {
+	}
+	var done int64
+	report := func(n int64) {
+		done += n
+		if progress != nil {
+			progress(done, total)
+		}
+	}
+	report(0)
+
+	written := 0
+	for _, f := range files {
+		name := filepath.FromSlash(f.Name)
+		size := int64(f.UncompressedSize64)
+		if st, err := root.Stat(name); err == nil && st.Size() == size {
+			report(size)
 			continue
 		}
 		if dir := filepath.Dir(name); dir != "." {
@@ -194,7 +209,7 @@ func extractZip(path, dest string, progress func(done, total int)) (int, error) 
 				return written, err
 			}
 		}
-		if err := extractFile(root, name, f); err != nil {
+		if err := extractFile(root, name, f, report); err != nil {
 			return written, fmt.Errorf("%s: %w", f.Name, err)
 		}
 		written++
@@ -202,7 +217,7 @@ func extractZip(path, dest string, progress func(done, total int)) (int, error) 
 	return written, nil
 }
 
-func extractFile(root *os.Root, name string, f *zip.File) error {
+func extractFile(root *os.Root, name string, f *zip.File, report func(int64)) error {
 	r, err := f.Open()
 	if err != nil {
 		return err
@@ -212,11 +227,23 @@ func extractFile(root *os.Root, name string, f *zip.File) error {
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(w, r); err != nil {
+	if _, err := io.Copy(countingWriter{w, report}, r); err != nil {
 		w.Close()
 		return err
 	}
 	return w.Close()
+}
+
+// countingWriter reports every write's size, for progress inside big files.
+type countingWriter struct {
+	w      io.Writer
+	report func(int64)
+}
+
+func (c countingWriter) Write(p []byte) (int, error) {
+	n, err := c.w.Write(p)
+	c.report(int64(n))
+	return n, err
 }
 
 // copyDB copies a finished chat.db into place. VACUUM INTO gives a

@@ -7,6 +7,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"golang.org/x/term"
 )
@@ -53,6 +54,68 @@ func endProgress() {
 	if colored {
 		fmt.Print("\r\x1b[K")
 	}
+}
+
+// progressBar draws "Membuka zip  [██████░░░░]  42% · 1,2 / 2,9 GB" in
+// place on a terminal; elsewhere (logs, ssh without a tty) a line per 10%.
+type progressBar struct {
+	label    string
+	last     time.Time
+	lastStep int64 // last 10% step printed without a terminal
+	shown    bool
+}
+
+func newProgressBar(label string) *progressBar { return &progressBar{label: label, lastStep: -1} }
+
+const barWidth = 24
+
+func (b *progressBar) update(done, total int64) {
+	pct := int64(100)
+	if total > 0 {
+		pct = done * 100 / total
+	}
+	if !colored {
+		if step := pct / 10; step > b.lastStep {
+			b.lastStep = step
+			fmt.Printf("  %s… %d%%\n", b.label, pct)
+		}
+		return
+	}
+	if done < total && time.Since(b.last) < 100*time.Millisecond {
+		return
+	}
+	b.last, b.shown = time.Now(), true
+	fill := int(int64(barWidth) * pct / 100)
+	bar := green(strings.Repeat("█", fill)) + dim(strings.Repeat("░", barWidth-fill))
+	fmt.Printf("\r\x1b[K  %s  %s %3d%% %s", b.label, bar, pct, dim("· "+bytesPair(done, total)))
+}
+
+func (b *progressBar) done() {
+	if b.shown {
+		fmt.Print("\r\x1b[K")
+	}
+}
+
+// bytesPair: "1,2 / 2,9 GB", both in the total's unit.
+func bytesPair(done, total int64) string {
+	unit, div := "B", 1.0
+	for _, u := range []struct {
+		name string
+		size float64
+	}{{"GB", 1 << 30}, {"MB", 1 << 20}, {"KB", 1 << 10}} {
+		if float64(total) >= u.size {
+			unit, div = u.name, u.size
+			break
+		}
+	}
+	f := func(n int64) string {
+		v := float64(n) / div
+		if n == 0 || unit == "B" || v >= 100 {
+			return strconv.FormatFloat(v, 'f', 0, 64)
+		}
+		return strings.Replace(strconv.FormatFloat(v, 'f', 1, 64), ".", ",", 1)
+	}
+	return f(done) + " / " + f(total) + " " + unit
 }
 
 func readLine() (string, error) {

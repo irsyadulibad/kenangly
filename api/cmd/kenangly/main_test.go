@@ -83,7 +83,16 @@ func TestExtractZipStaysInside(t *testing.T) {
 	zp := filepath.Join(tmp, "evil.zip")
 	writeZip(t, zp, map[string]string{"../escape.txt": "no", "/abs.txt": "no", "sub/ok.jpg": "yes", "top.txt": "yes"})
 	dest := filepath.Join(tmp, "out")
-	n, err := extractZip(zp, dest, nil)
+	var last, total int64
+	n, err := extractZip(zp, dest, func(d, all int64) {
+		if d < last {
+			t.Errorf("progress went back: %d after %d", d, last)
+		}
+		last, total = d, all
+	})
+	if total != 6 || last != total { // "yes" + "yes"; escaping entries don't count
+		t.Errorf("progress ended at %d/%d", last, total)
+	}
 	if err != nil || n != 2 {
 		t.Fatalf("extract: %d %v", n, err)
 	}
@@ -174,6 +183,25 @@ func TestUnitText(t *testing.T) {
 	}
 }
 
+func TestSplitCommand(t *testing.T) {
+	for _, c := range []struct {
+		in   []string
+		cmd  string
+		rest string
+	}{
+		{[]string{"import", "a.zip"}, "import", "a.zip"},
+		{[]string{"--data", "/srv", "import", "a.zip"}, "import", "--data /srv a.zip"},
+		{[]string{"--data=/srv", "status"}, "status", "--data=/srv"},
+		{[]string{"--data", "/srv"}, "", "--data /srv"},
+		{nil, "", ""},
+	} {
+		cmd, rest := splitCommand(c.in)
+		if cmd != c.cmd || strings.Join(rest, " ") != c.rest {
+			t.Errorf("%q → %q %q", c.in, cmd, rest)
+		}
+	}
+}
+
 func TestFlags(t *testing.T) {
 	dir, rest, err := flags("import", []string{"export.zip", "--data", "/srv/arsip"})
 	if err != nil || dir != "/srv/arsip" || len(rest) != 1 || rest[0] != "export.zip" {
@@ -182,6 +210,14 @@ func TestFlags(t *testing.T) {
 }
 
 func TestFormat(t *testing.T) {
+	for _, c := range []struct {
+		d, t int64
+		want string
+	}{{0, 512, "0 / 512 B"}, {0, 240 << 20, "0 / 240 MB"}, {1 << 20, 3 << 20, "1,0 / 3,0 MB"}, {1288490188, 3113851289, "1,2 / 2,9 GB"}, {150 << 20, 400 << 20, "150 / 400 MB"}} {
+		if got := bytesPair(c.d, c.t); got != c.want {
+			t.Errorf("bytesPair(%d, %d) = %q, want %q", c.d, c.t, got, c.want)
+		}
+	}
 	for n, want := range map[int]string{0: "0", 999: "999", 1000: "1.000", 170050: "170.050", 1234567: "1.234.567"} {
 		if got := num(n); got != want {
 			t.Errorf("num(%d) = %q", n, got)

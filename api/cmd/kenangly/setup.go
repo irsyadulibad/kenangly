@@ -232,14 +232,9 @@ func loadChat(ctx context.Context, dir string, cfg *Config, src source, askMeta 
 	case "zip":
 		dest := mediaDir(dir)
 		start := time.Now()
-		last := time.Time{}
-		n, err := extractZip(src.path, dest, func(done, total int) {
-			if colored && (time.Since(last) > 150*time.Millisecond || done == total) {
-				last = time.Now()
-				fmt.Printf("\r  Membuka zip… %s/%s file", num(done), num(total))
-			}
-		})
-		endProgress()
+		bar := newProgressBar("Membuka zip")
+		n, err := extractZip(src.path, dest, bar.update)
+		bar.done()
 		if err != nil {
 			return err
 		}
