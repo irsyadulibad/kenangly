@@ -1,9 +1,9 @@
-module github.com/irsyadulibad/personal-chat/api
+module github.com/irsyadulibad/kenangly/api
 
 go 1.27.4
 
 require (
-	github.com/irsyadulibad/personal-chat/importer v0.0.0
+	github.com/irsyadulibad/kenangly/importer v0.0.0
 	golang.org/x/sys v0.49.0
 	golang.org/x/term v0.47.0
 	modernc.org/sqlite v1.63.0
@@ -20,4 +20,4 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 )
 
-replace github.com/irsyadulibad/personal-chat/importer => ../importer
+replace github.com/irsyadulibad/kenangly/importer => ../importer

@@ -23,7 +23,7 @@ const (
 	musicPageSize    = 20
 	musicCacheTTL    = time.Hour
 	musicCacheMax    = 64
-	userAgent        = "personal-chat/1.0 (self-hosted chat viewer)"
+	userAgent        = "kenangly/1.0 (self-hosted chat archive)"
 )
 
 var trackID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)

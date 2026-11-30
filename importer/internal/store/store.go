@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/irsyadulibad/personal-chat/importer/internal/parser"
+	"github.com/irsyadulibad/kenangly/importer/internal/parser"
 
 	_ "modernc.org/sqlite"
 )

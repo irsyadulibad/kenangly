@@ -1,4 +1,4 @@
-module github.com/irsyadulibad/personal-chat/importer
+module github.com/irsyadulibad/kenangly/importer
 
 go 1.27.4
 

@@ -12,7 +12,7 @@ import (
 	"time"
 	_ "time/tzdata" // --source-tz works without system zoneinfo
 
-	"github.com/irsyadulibad/personal-chat/importer/chatimport"
+	"github.com/irsyadulibad/kenangly/importer/chatimport"
 )
 
 const usage = `usage:

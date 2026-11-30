@@ -13,8 +13,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/irsyadulibad/personal-chat/api/internal/server"
-	"github.com/irsyadulibad/personal-chat/api/internal/webui"
+	"github.com/irsyadulibad/kenangly/api/internal/server"
+	"github.com/irsyadulibad/kenangly/api/internal/webui"
 
 	_ "modernc.org/sqlite"
 )

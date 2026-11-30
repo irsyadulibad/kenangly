@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/irsyadulibad/personal-chat/api/internal/server"
+	"github.com/irsyadulibad/kenangly/api/internal/server"
 )
 
 // Config is what setup decides, kept in <data>/config.json (mode 0600).

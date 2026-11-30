@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/irsyadulibad/personal-chat/api/internal/app"
+	"github.com/irsyadulibad/kenangly/api/internal/app"
 )
 
 func main() {

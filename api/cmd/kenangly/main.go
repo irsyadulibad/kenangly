@@ -20,7 +20,7 @@ import (
 	"syscall"
 	_ "time/tzdata" // timezones without system zoneinfo (small devices)
 
-	"github.com/irsyadulibad/personal-chat/api/internal/app"
+	"github.com/irsyadulibad/kenangly/api/internal/app"
 )
 
 // version is set at build time: -ldflags "-X main.version=…".

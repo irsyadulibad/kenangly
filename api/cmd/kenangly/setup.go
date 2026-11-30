@@ -12,8 +12,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/irsyadulibad/personal-chat/api/internal/server"
-	"github.com/irsyadulibad/personal-chat/importer/chatimport"
+	"github.com/irsyadulibad/kenangly/api/internal/server"
+	"github.com/irsyadulibad/kenangly/importer/chatimport"
 )
 
 var zones = []struct{ label, tz string }{

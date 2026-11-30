@@ -11,9 +11,9 @@ import (
 	"sort"
 	"time"
 
-	"github.com/irsyadulibad/personal-chat/importer/internal/media"
-	"github.com/irsyadulibad/personal-chat/importer/internal/parser"
-	"github.com/irsyadulibad/personal-chat/importer/internal/store"
+	"github.com/irsyadulibad/kenangly/importer/internal/media"
+	"github.com/irsyadulibad/kenangly/importer/internal/parser"
+	"github.com/irsyadulibad/kenangly/importer/internal/store"
 )
 
 // Options for Import.
