@@ -1,5 +1,5 @@
-// Package parser reads a WhatsApp (Android, English locale) chat export and
-// turns it into structured messages.
+// Package parser reads a WhatsApp (Android, English or Indonesian locale) chat
+// export and turns it into structured messages.
 package parser
 
 import (
@@ -54,15 +54,15 @@ const (
 	TypeUnknown      = "unknown"
 )
 
-// "DD/MM/YY, HH:MM - rest"
-var headerRe = regexp.MustCompile(`^(\d{2}/\d{2}/\d{2}, \d{2}:\d{2}) - (.*)$`)
+// "DD/MM/YY, HH:MM - rest" (English) or "DD/MM/YY HH.MM - rest" (Indonesian)
+var headerRe = regexp.MustCompile(`^(\d{2}/\d{2}/\d{2}),? (\d{2})[:.](\d{2}) - (.*)$`)
 
-const timeLayout = "02/01/06, 15:04"
+const timeLayout = "02/01/06 15:04"
 
 // Options tweaks how the export is interpreted.
 type Options struct {
 	// Exporter is the name of the person whose phone produced the export.
-	// System lines written as "You ..." are attributed to them.
+	// System lines written as "You ..." ("Anda ...") are attributed to them.
 	Exporter string
 	// Location is the timezone of the exporting phone; the export writes
 	// local wall-clock times without an offset. Defaults to UTC.
@@ -120,16 +120,17 @@ func Parse(r io.Reader, opts Options, fn func(Message) error) error {
 			return err
 		}
 
-		ts, err := time.ParseInLocation(timeLayout, m[1], loc)
+		stamp := m[1] + " " + m[2] + ":" + m[3]
+		ts, err := time.ParseInLocation(timeLayout, stamp, loc)
 		if err != nil {
-			return fmt.Errorf("line %d: bad timestamp %q: %w", lineNo, m[1], err)
+			return fmt.Errorf("line %d: bad timestamp %q: %w", lineNo, stamp, err)
 		}
 
 		seq++
 		cur = &Message{Seq: seq, SentAt: ts}
 		rawBuf = []string{line}
 
-		rest := m[2]
+		rest := m[4]
 		if sender, body, ok := splitSender(rest); ok {
 			cur.Sender = sender
 			bodyBuf = []string{normalize(body)}
@@ -161,9 +162,12 @@ func splitSender(rest string) (sender, body string, ok bool) {
 }
 
 // normalize turns stray carriage returns (used as in-message line breaks in
-// some exports) into regular newlines and drops narrow no-break spaces.
+// some exports) into regular newlines, drops narrow no-break spaces, and
+// removes the invisible left-to-right marks some exports put before
+// attachment names and system lines.
 func normalize(s string) string {
 	s = strings.ReplaceAll(s, "\r", "\n")
+	s = strings.ReplaceAll(s, "\u200e", "")
 	return strings.ReplaceAll(s, "\u202f", " ")
 }
 
