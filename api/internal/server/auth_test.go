@@ -120,3 +120,40 @@ func TestPINLock(t *testing.T) {
 		t.Errorf("bad body: %d", rec.Code)
 	}
 }
+
+func TestPINHash(t *testing.T) {
+	if _, err := HashPIN("12"); err == nil {
+		t.Fatal("short PIN hashed")
+	}
+	h, err := HashPIN("482915")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h.Digits != 6 || !h.Match("482915") || h.Match("482916") || h.Match("") {
+		t.Fatalf("hash: %+v", h)
+	}
+	if h2, _ := HashPIN("482915"); h2.Hash == h.Hash {
+		t.Error("same hash twice: salt not random")
+	}
+	if w, _ := HashPIN("kata sandi"); w.Digits != 0 {
+		t.Errorf("text PIN digits = %d", w.Digits)
+	}
+
+	s := New(newTestDB(t), nil, nil)
+	if err := s.SetPINHash(PINHash{Salt: "x", Hash: "y", Iter: 1}, 0); err == nil {
+		t.Error("broken hash accepted")
+	}
+	if err := s.SetPINHash(h, 0); err != nil {
+		t.Fatal(err)
+	}
+	c := &authClient{t: t, h: s.Handler()}
+	if rec := c.do("POST", "/api/auth/login", `{"pin":"000000"}`); rec.Code != http.StatusUnauthorized {
+		t.Errorf("wrong pin: %d", rec.Code)
+	}
+	if rec := c.do("POST", "/api/auth/login", `{"pin":"482915"}`); rec.Code != http.StatusNoContent {
+		t.Errorf("right pin: %d", rec.Code)
+	}
+	if rec := c.do("GET", "/api/health", ""); rec.Code != http.StatusOK {
+		t.Errorf("with session: %d", rec.Code)
+	}
+}

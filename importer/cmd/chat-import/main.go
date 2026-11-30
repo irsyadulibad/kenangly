@@ -9,13 +9,10 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"sort"
 	"time"
 	_ "time/tzdata" // --source-tz works without system zoneinfo
 
-	"github.com/irsyadulibad/personal-chat/importer/internal/media"
-	"github.com/irsyadulibad/personal-chat/importer/internal/parser"
-	"github.com/irsyadulibad/personal-chat/importer/internal/store"
+	"github.com/irsyadulibad/personal-chat/importer/chatimport"
 )
 
 const usage = `usage:
@@ -64,45 +61,14 @@ func runImport(ctx context.Context, args []string) error {
 		return fmt.Errorf("source-tz: %w", err)
 	}
 
-	f, err := os.Open(*txt)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-
-	db, err := store.Open(*dbPath)
-	if err != nil {
-		return err
-	}
-	defer db.Close()
-
 	start := time.Now()
-	im, err := store.BeginImport(ctx, db)
+	res, err := chatimport.Import(ctx, *txt, *dbPath, chatimport.Options{Exporter: *exporter, Location: loc})
 	if err != nil {
 		return err
 	}
-	err = parser.Parse(f, parser.Options{Exporter: *exporter, Location: loc}, func(m parser.Message) error {
-		return im.Add(ctx, m)
-	})
-	if err != nil {
-		im.Rollback()
-		return err
-	}
-	if err := im.Commit(ctx); err != nil {
-		return err
-	}
-
-	total := 0
-	types := make([]string, 0, len(im.Counts))
-	for t, n := range im.Counts {
-		types = append(types, t)
-		total += n
-	}
-	sort.Slice(types, func(i, j int) bool { return im.Counts[types[i]] > im.Counts[types[j]] })
-
-	fmt.Printf("imported %d messages into %s in %s (source tz %s, stored as UTC)\n", total, *dbPath, time.Since(start).Round(time.Millisecond), loc)
-	for _, t := range types {
-		fmt.Printf("  %-14s %d\n", t, im.Counts[t])
+	fmt.Printf("imported %d messages into %s in %s (source tz %s, stored as UTC)\n", res.Total, *dbPath, time.Since(start).Round(time.Millisecond), loc)
+	for _, t := range res.Types {
+		fmt.Printf("  %-14s %d\n", t.Name, t.N)
 	}
 	return nil
 }
@@ -117,18 +83,8 @@ func runLinkMedia(ctx context.Context, args []string) error {
 	if *root == "" {
 		return fmt.Errorf("--media or CHAT_MEDIA_ROOT is required")
 	}
-	if st, err := os.Stat(*root); err != nil || !st.IsDir() {
-		return fmt.Errorf("media root %q is not a directory", *root)
-	}
-
-	db, err := store.Open(*dbPath)
-	if err != nil {
-		return err
-	}
-	defer db.Close()
-
 	start := time.Now()
-	res, err := media.Link(ctx, db, *root, *withHash)
+	res, err := chatimport.LinkMedia(ctx, *dbPath, *root, *withHash)
 	if err != nil {
 		return err
 	}

@@ -1,0 +1,243 @@
+package main
+
+import (
+	"archive/zip"
+	"bytes"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	_ "modernc.org/sqlite"
+)
+
+// source is where the chat comes from: a WhatsApp export (zip, folder or
+// .txt) or a chat.db already made elsewhere.
+type source struct {
+	kind  string // "zip", "dir", "txt" or "db"
+	path  string // absolute
+	txt   string // the export text (dir, txt); for zip, its name inside
+	media string // media root (dir, txt with media next to it)
+}
+
+// whatsAppMedia matches the file names WhatsApp gives attachments.
+var whatsAppMedia = regexp.MustCompile(`^(IMG|VID|PTT|AUD|STK|DOC|PTV)-\d{8}-WA\d+`)
+
+func expandPath(p string) string {
+	p = strings.TrimSpace(p)
+	p = strings.Trim(p, `"'`)
+	if p == "~" || strings.HasPrefix(p, "~/") {
+		if home, err := os.UserHomeDir(); err == nil {
+			p = filepath.Join(home, p[1:])
+		}
+	}
+	if abs, err := filepath.Abs(p); err == nil {
+		p = abs
+	}
+	return p
+}
+
+func resolveSource(input string) (source, error) {
+	p := expandPath(input)
+	st, err := os.Stat(p)
+	if err != nil {
+		return source{}, fmt.Errorf("%s tidak ditemukan", p)
+	}
+	if st.IsDir() {
+		txt, err := pickTxt(p)
+		if err != nil {
+			return source{}, err
+		}
+		return source{kind: "dir", path: p, txt: txt, media: p}, nil
+	}
+	switch strings.ToLower(filepath.Ext(p)) {
+	case ".zip":
+		name, err := zipTxt(p)
+		if err != nil {
+			return source{}, err
+		}
+		return source{kind: "zip", path: p, txt: name}, nil
+	case ".txt":
+		s := source{kind: "txt", path: p, txt: p}
+		if hasWhatsAppMedia(filepath.Dir(p)) {
+			s.media = filepath.Dir(p)
+		}
+		return s, nil
+	}
+	if isSQLite(p) {
+		return source{kind: "db", path: p}, nil
+	}
+	return source{}, errors.New("bukan .zip, folder, .txt ekspor WhatsApp, atau chat.db")
+}
+
+// pickTxt finds the export text in a folder: WhatsApp's own name first,
+// else the biggest .txt.
+func pickTxt(dir string) (string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", err
+	}
+	var names []string
+	for _, e := range entries {
+		if !e.IsDir() && strings.EqualFold(filepath.Ext(e.Name()), ".txt") {
+			names = append(names, e.Name())
+		}
+	}
+	name := bestTxt(names, func(n string) int64 {
+		st, err := os.Stat(filepath.Join(dir, n))
+		if err != nil {
+			return 0
+		}
+		return st.Size()
+	})
+	if name == "" {
+		return "", fmt.Errorf("tidak ada file .txt di %s", dir)
+	}
+	return filepath.Join(dir, name), nil
+}
+
+func bestTxt(names []string, size func(string) int64) string {
+	best := ""
+	score := func(n string) (bool, int64) { return strings.HasPrefix(n, "WhatsApp Chat"), size(n) }
+	for _, n := range names {
+		if best == "" {
+			best = n
+			continue
+		}
+		wa, sz := score(n)
+		bwa, bsz := score(best)
+		if wa && !bwa || wa == bwa && sz > bsz {
+			best = n
+		}
+	}
+	return best
+}
+
+// zipTxt is the export text's name inside a WhatsApp zip (top level).
+func zipTxt(path string) (string, error) {
+	z, err := zip.OpenReader(path)
+	if err != nil {
+		return "", fmt.Errorf("zip tidak bisa dibuka: %w", err)
+	}
+	defer z.Close()
+	sizes := map[string]int64{}
+	var names []string
+	for _, f := range z.File {
+		if !strings.Contains(f.Name, "/") && strings.EqualFold(filepath.Ext(f.Name), ".txt") {
+			names = append(names, f.Name)
+			sizes[f.Name] = int64(f.UncompressedSize64)
+		}
+	}
+	name := bestTxt(names, func(n string) int64 { return sizes[n] })
+	if name == "" {
+		return "", errors.New("zip ini tidak berisi file .txt ekspor chat")
+	}
+	return name, nil
+}
+
+func hasWhatsAppMedia(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(entries, func(e os.DirEntry) bool { return whatsAppMedia.MatchString(e.Name()) })
+}
+
+func isSQLite(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	head := make([]byte, 16)
+	_, err = io.ReadFull(f, head)
+	return err == nil && bytes.Equal(head, []byte("SQLite format 3\x00"))
+}
+
+// extractZip unpacks the export into dest, skipping files already there
+// with the same size (so a newer export only adds what's new). Returns the
+// number of files written.
+func extractZip(path, dest string, progress func(done, total int)) (int, error) {
+	z, err := zip.OpenReader(path)
+	if err != nil {
+		return 0, err
+	}
+	defer z.Close()
+	if err := os.MkdirAll(dest, 0o755); err != nil {
+		return 0, err
+	}
+	root, err := os.OpenRoot(dest) // refuses names that escape dest
+	if err != nil {
+		return 0, err
+	}
+	defer root.Close()
+
+	written := 0
+	for i, f := range z.File {
+		if progress != nil {
+			progress(i+1, len(z.File))
+		}
+		name := filepath.FromSlash(f.Name)
+		if f.FileInfo().IsDir() || !filepath.IsLocal(name) || !f.Mode().IsRegular() {
+			continue
+		}
+		if st, err := root.Stat(name); err == nil && st.Size() == int64(f.UncompressedSize64) {
+			continue
+		}
+		if dir := filepath.Dir(name); dir != "." {
+			if err := root.MkdirAll(dir, 0o755); err != nil {
+				return written, err
+			}
+		}
+		if err := extractFile(root, name, f); err != nil {
+			return written, fmt.Errorf("%s: %w", f.Name, err)
+		}
+		written++
+	}
+	return written, nil
+}
+
+func extractFile(root *os.Root, name string, f *zip.File) error {
+	r, err := f.Open()
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	w, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(w, r); err != nil {
+		w.Close()
+		return err
+	}
+	return w.Close()
+}
+
+// copyDB copies a finished chat.db into place. VACUUM INTO gives a
+// consistent copy even with a -wal file next to the source.
+func copyDB(src, dst string) (int, error) {
+	db, err := sql.Open("sqlite", "file:"+src+"?mode=ro")
+	if err != nil {
+		return 0, err
+	}
+	defer db.Close()
+	var n int
+	if err := db.QueryRow(`SELECT count(*) FROM messages`).Scan(&n); err != nil {
+		return 0, fmt.Errorf("bukan database Arsip Chat: %w", err)
+	}
+	tmp := dst + ".tmp"
+	os.Remove(tmp)
+	if _, err := db.Exec(`VACUUM INTO ?`, tmp); err != nil {
+		return 0, err
+	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		os.Remove(dst + suffix)
+	}
+	return n, os.Rename(tmp, dst)
+}

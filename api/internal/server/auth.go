@@ -2,6 +2,7 @@ package server
 
 import (
 	"crypto/hmac"
+	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -34,7 +35,7 @@ const (
 )
 
 type pinLock struct {
-	hash   [32]byte
+	check  func(pin string) bool
 	digits int // PIN length when it is all digits, else 0
 	idle   time.Duration
 	key    []byte // signs session cookies; new each start, so a restart locks
@@ -47,10 +48,25 @@ type pinLock struct {
 
 // SetPIN turns the lock on. idle <= 0 uses 30 minutes.
 func (s *Server) SetPIN(pin string, idle time.Duration) error {
-	n := len([]rune(pin))
-	if n < minPINLength || n > maxPINLength {
-		return fmt.Errorf("PIN must be %d–%d characters", minPINLength, maxPINLength)
+	if err := ValidPIN(pin); err != nil {
+		return err
 	}
+	want := sha256.Sum256([]byte(pin))
+	return s.setLock(func(p string) bool {
+		got := sha256.Sum256([]byte(p))
+		return subtle.ConstantTimeCompare(got[:], want[:]) == 1
+	}, pinDigits(pin), idle)
+}
+
+// SetPINHash turns the lock on with a PIN stored as HashPIN made it.
+func (s *Server) SetPINHash(h PINHash, idle time.Duration) error {
+	if _, err := h.decode(); err != nil {
+		return err
+	}
+	return s.setLock(h.Match, h.Digits, idle)
+}
+
+func (s *Server) setLock(check func(string) bool, digits int, idle time.Duration) error {
 	if idle <= 0 {
 		idle = defaultIdleFor
 	}
@@ -58,12 +74,73 @@ func (s *Server) SetPIN(pin string, idle time.Duration) error {
 	if _, err := rand.Read(key); err != nil {
 		return err
 	}
-	l := &pinLock{hash: sha256.Sum256([]byte(pin)), idle: idle, key: key, now: time.Now}
-	if strings.IndexFunc(pin, func(r rune) bool { return !unicode.IsDigit(r) }) < 0 {
-		l.digits = n
-	}
-	s.lock = l
+	s.lock = &pinLock{check: check, digits: digits, idle: idle, key: key, now: time.Now}
 	return nil
+}
+
+// ValidPIN checks a PIN's length.
+func ValidPIN(pin string) error {
+	if n := len([]rune(pin)); n < minPINLength || n > maxPINLength {
+		return fmt.Errorf("PIN must be %d–%d characters", minPINLength, maxPINLength)
+	}
+	return nil
+}
+
+// pinDigits is the PIN's length when it is all digits (the app shows a
+// keypad), else 0.
+func pinDigits(pin string) int {
+	if strings.IndexFunc(pin, func(r rune) bool { return !unicode.IsDigit(r) }) >= 0 {
+		return 0
+	}
+	return len([]rune(pin))
+}
+
+// PINHash is a salted, slow hash of a PIN, for keeping it in a config file.
+type PINHash struct {
+	Salt   string `json:"salt"` // base64
+	Hash   string `json:"hash"` // base64 PBKDF2-SHA256
+	Iter   int    `json:"iter"`
+	Digits int    `json:"digits"` // see pinDigits
+}
+
+const pinHashIter = 100_000
+
+// HashPIN makes a PINHash for a valid PIN.
+func HashPIN(pin string) (PINHash, error) {
+	if err := ValidPIN(pin); err != nil {
+		return PINHash{}, err
+	}
+	salt := make([]byte, 16)
+	if _, err := rand.Read(salt); err != nil {
+		return PINHash{}, err
+	}
+	key, err := pbkdf2.Key(sha256.New, pin, salt, pinHashIter, sha256.Size)
+	if err != nil {
+		return PINHash{}, err
+	}
+	b64 := base64.StdEncoding.EncodeToString
+	return PINHash{Salt: b64(salt), Hash: b64(key), Iter: pinHashIter, Digits: pinDigits(pin)}, nil
+}
+
+type decodedHash struct{ salt, key []byte }
+
+func (h PINHash) decode() (decodedHash, error) {
+	salt, err1 := base64.StdEncoding.DecodeString(h.Salt)
+	key, err2 := base64.StdEncoding.DecodeString(h.Hash)
+	if err1 != nil || err2 != nil || len(salt) == 0 || len(key) != sha256.Size || h.Iter < 1 {
+		return decodedHash{}, errors.New("invalid PIN hash")
+	}
+	return decodedHash{salt, key}, nil
+}
+
+// Match reports whether pin is the hashed PIN.
+func (h PINHash) Match(pin string) bool {
+	d, err := h.decode()
+	if err != nil {
+		return false
+	}
+	got, err := pbkdf2.Key(sha256.New, pin, d.salt, h.Iter, sha256.Size)
+	return err == nil && subtle.ConstantTimeCompare(got, d.key) == 1
 }
 
 // guard rejects API and media requests without a valid session.
@@ -186,8 +263,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "too many attempts", "retryAfter": int(l.until.Sub(now).Seconds() + 0.999)})
 		return
 	}
-	got := sha256.Sum256([]byte(body.PIN))
-	if subtle.ConstantTimeCompare(got[:], l.hash[:]) != 1 {
+	if !l.check(body.PIN) {
 		l.failures++
 		res := map[string]any{"error": "wrong pin", "attemptsLeft": max(0, freeAttempts-l.failures)}
 		if l.failures >= freeAttempts {

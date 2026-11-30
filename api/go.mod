@@ -2,7 +2,11 @@ module github.com/irsyadulibad/personal-chat/api
 
 go 1.27.4
 
-require modernc.org/sqlite v1.63.0
+require (
+	github.com/irsyadulibad/personal-chat/importer v0.0.0
+	golang.org/x/term v0.47.0
+	modernc.org/sqlite v1.63.0
+)
 
 require (
 	github.com/dustin/go-humanize v1.1.0 // indirect
@@ -15,3 +19,5 @@ require (
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
 )
+
+replace github.com/irsyadulibad/personal-chat/importer => ../importer

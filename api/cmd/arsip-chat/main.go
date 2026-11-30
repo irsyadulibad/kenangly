@@ -1,0 +1,293 @@
+// Command arsip-chat is the whole archive in one file: the first run asks a
+// few questions (where the WhatsApp export is, a PIN, a port), imports the
+// chat and offers to start with the device; later runs just serve it.
+//
+//	arsip-chat                  set up if needed, then run
+//	arsip-chat import FILE      load a newer export
+//	arsip-chat service install  run in the background with systemd
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"flag"
+	"fmt"
+	"log"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	_ "time/tzdata" // timezones without system zoneinfo (small devices)
+
+	"github.com/irsyadulibad/personal-chat/api/internal/app"
+)
+
+// version is set at build time: -ldflags "-X main.version=…".
+var version = "dev"
+
+const usage = `Arsip Chat · arsip chat WhatsApp dalam satu file
+
+Pemakaian:
+  arsip-chat                    persiapan pertama kalau belum, lalu jalankan
+  arsip-chat setup              ulangi persiapan (impor ulang, PIN, port)
+  arsip-chat import <lokasi>    perbarui chat dari ekspor baru (.zip, folder, .txt)
+  arsip-chat pin                ganti atau hapus PIN
+  arsip-chat status             lihat pengaturan dan alamat
+  arsip-chat service install    jalan di latar belakang & saat perangkat menyala
+  arsip-chat service uninstall  hentikan dan hapus service
+  arsip-chat serve              jalankan server saja (dipakai oleh service)
+  arsip-chat version
+
+Opsi semua perintah:
+  --data <folder>   folder data (bawaan: %s)
+`
+
+func main() {
+	args := os.Args[1:]
+	cmd := ""
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		cmd, args = args[0], args[1:]
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	err := dispatch(ctx, cmd, args)
+	if errors.Is(err, flag.ErrHelp) {
+		return
+	}
+	if errors.Is(err, errNoTTY) {
+		err = fmt.Errorf("belum dipersiapkan. Jalankan `%s` langsung di terminal untuk persiapan pertama", appName)
+	}
+	if err != nil && ctx.Err() == nil {
+		fmt.Fprintf(os.Stderr, "%s %v\n", red("galat:"), err)
+		os.Exit(1)
+	}
+}
+
+func dispatch(ctx context.Context, cmd string, args []string) error {
+	switch cmd {
+	case "help", "-h", "--help":
+		fmt.Printf(usage, defaultDataDir())
+		return nil
+	case "version", "--version":
+		fmt.Println(appName, version)
+		return nil
+	case "service":
+		if len(args) == 0 {
+			return errors.New("pakai `service install` atau `service uninstall`")
+		}
+		sub := args[0]
+		dir, _, err := flags("service "+sub, args[1:])
+		if err != nil {
+			return err
+		}
+		switch sub {
+		case "install":
+			return installService(dir)
+		case "uninstall":
+			return uninstallService()
+		}
+		return fmt.Errorf("perintah service tidak dikenal: %s", sub)
+	}
+
+	dir, rest, err := flags(cmd, args)
+	if err != nil {
+		return err
+	}
+	switch cmd {
+	case "":
+		return runDefault(ctx, dir)
+	case "setup":
+		cfg, err := setup(ctx, dir)
+		if err != nil {
+			return err
+		}
+		return launch(ctx, dir, cfg)
+	case "serve":
+		cfg, err := needConfig(dir)
+		if err != nil {
+			return err
+		}
+		return serve(ctx, dir, cfg, false)
+	case "import":
+		if len(rest) != 1 {
+			return errors.New("pemakaian: arsip-chat import <lokasi ekspor>")
+		}
+		return runImport(ctx, dir, rest[0])
+	case "pin":
+		return runPIN(dir)
+	case "status":
+		return runStatus(dir)
+	}
+	return fmt.Errorf("perintah tidak dikenal: %s (lihat `%s help`)", cmd, appName)
+}
+
+// flags parses --data (anywhere) and returns the remaining arguments.
+func flags(name string, args []string) (string, []string, error) {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	data := fs.String("data", defaultDataDir(), "folder data")
+	fs.Usage = func() { fmt.Printf(usage, defaultDataDir()) }
+	var rest []string
+	for {
+		if err := fs.Parse(args); err != nil {
+			return "", nil, err
+		}
+		if fs.NArg() == 0 {
+			break
+		}
+		rest = append(rest, fs.Arg(0))
+		args = fs.Args()[1:]
+	}
+	return expandPath(*data), rest, nil
+}
+
+func needConfig(dir string) (*Config, error) {
+	cfg, err := loadConfig(dir)
+	if err != nil {
+		return nil, err
+	}
+	if cfg == nil {
+		return nil, errNoTTY
+	}
+	return cfg, nil
+}
+
+// runDefault: set up on the first run; afterwards serve, or say where it
+// already runs.
+func runDefault(ctx context.Context, dir string) error {
+	cfg, err := loadConfig(dir)
+	if err != nil {
+		return err
+	}
+	if cfg == nil {
+		if cfg, err = setup(ctx, dir); err != nil {
+			return err
+		}
+		return launch(ctx, dir, cfg)
+	}
+	if serviceActive() {
+		fmt.Printf("%s sudah berjalan di latar belakang.\n", bold("Arsip Chat"))
+		printURLs(cfg.port())
+		fmt.Println()
+		note("Perintah lain: %s help", appName)
+		return nil
+	}
+	return serve(ctx, dir, cfg, true)
+}
+
+// launch starts the freshly set up archive: as a service when the device
+// has systemd and the user wants it, else right here.
+func launch(ctx context.Context, dir string, cfg *Config) error {
+	if hasSystemd() {
+		if serviceInstalled() {
+			restartIfRunning()
+			printURLs(cfg.port())
+			return nil
+		}
+		fmt.Println()
+		bg, err := confirm("Jalankan di latar belakang & otomatis saat perangkat menyala?", true)
+		if err != nil {
+			return err
+		}
+		if bg {
+			if err := asRoot("service", "install", "--data", dir); err == nil {
+				return nil
+			}
+			warn("Service tidak terpasang; dijalankan di terminal ini saja")
+		}
+	}
+	return serve(ctx, dir, cfg, true)
+}
+
+func serve(ctx context.Context, dir string, cfg *Config, foreground bool) error {
+	return app.Serve(ctx, app.Options{
+		DB:        dbPath(dir),
+		Media:     cfg.Media,
+		Addr:      cfg.Addr,
+		PINHash:   cfg.PIN,
+		LockAfter: cfg.lockAfter(),
+		Ready: func(i app.Info) {
+			if !foreground {
+				log.Printf("%s %s listening on %s (data=%s, media=%v, web=%v, pin lock=%v)", appName, version, i.Addr, dir, i.Media, i.Web, i.PINLock)
+				return
+			}
+			fmt.Printf("\n%s berjalan.\n", bold("Arsip Chat"))
+			printURLs(cfg.port())
+			fmt.Println()
+			note("Tekan Ctrl+C untuk berhenti.")
+			fmt.Println()
+		},
+	})
+}
+
+func runImport(ctx context.Context, dir, path string) error {
+	cfg, err := needConfig(dir)
+	if err != nil {
+		return err
+	}
+	src, err := resolveSource(path)
+	if err != nil {
+		return err
+	}
+	if err := loadChat(ctx, dir, cfg, src, false); err != nil {
+		return err
+	}
+	if err := saveConfig(dir, cfg); err != nil {
+		return err
+	}
+	restartIfRunning()
+	return nil
+}
+
+func runPIN(dir string) error {
+	cfg, err := needConfig(dir)
+	if err != nil {
+		return err
+	}
+	if !interactive() {
+		return errors.New("ganti PIN butuh terminal interaktif")
+	}
+	if err := askNewPIN(cfg, cfg.PIN != nil); err != nil {
+		return err
+	}
+	if err := saveConfig(dir, cfg); err != nil {
+		return err
+	}
+	restartIfRunning()
+	return nil
+}
+
+func runStatus(dir string) error {
+	cfg, err := needConfig(dir)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%s %s\n", bold("Arsip Chat"), dim(version))
+	row := func(k, v string) { fmt.Printf("  %-9s %s\n", k, v) }
+	row("Data", dir)
+	if db, err := sql.Open("sqlite", "file:"+dbPath(dir)+"?mode=ro"); err == nil {
+		var n int
+		var last sql.NullString
+		if db.QueryRow(`SELECT count(*), max(sent_at) FROM messages`).Scan(&n, &last) == nil {
+			v := num(n) + " pesan"
+			if last.Valid && len(last.String) >= 10 {
+				v += dim(" · terakhir " + last.String[:10])
+			}
+			row("Chat", v)
+		}
+		db.Close()
+	}
+	row("Media", map[bool]string{true: cfg.Media, false: dim("tidak ada")}[cfg.Media != ""])
+	row("PIN", map[bool]string{true: "aktif" + dim(" · kunci lagi setelah "+humanDuration(cfg.lockAfter())), false: dim("tidak dipakai")}[cfg.PIN != nil])
+	svc := dim("tidak terpasang")
+	switch {
+	case serviceActive():
+		svc = green("berjalan")
+	case serviceInstalled():
+		svc = red("terpasang tapi tidak berjalan") + dim(" · journalctl -u "+appName)
+	}
+	row("Service", svc)
+	printURLs(cfg.port())
+	return nil
+}
