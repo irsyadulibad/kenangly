@@ -21,6 +21,60 @@ const defaultZone = zones.some((z) => z.tz === deviceZone) ? deviceZone : 'Asia/
 
 const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p
 
+const initial = (name: string) => name.trim().charAt(0).toUpperCase() || '?'
+
+/** The chosen export, with a way back to choose another. */
+function FileChip({ path, sub, onChange }: { path: string; sub: string; onChange: () => void }) {
+  return (
+    <div className="filechip">
+      <span className="filechip__icon" aria-hidden="true">
+        <Icon name="file" size={18} />
+      </span>
+      <span className="filechip__text">
+        <strong title={path}>{baseName(path)}</strong>
+        <small>{sub}</small>
+      </span>
+      <button type="button" onClick={onChange}>
+        Ganti
+      </button>
+    </div>
+  )
+}
+
+/** A compact one-of-few choice: label on the left, pills on the right. */
+function Segmented({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string
+  value: string
+  options: { value: string; label: string; title?: string }[]
+  onChange: (v: string) => void
+}) {
+  return (
+    <div className="seg-row">
+      <span className="seg-row__label">{label}</span>
+      <div className="seg-row__pills" role="radiogroup" aria-label={label}>
+        {options.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={value === o.value}
+            title={o.title}
+            className={value === o.value ? 'is-active' : ''}
+            onClick={() => onChange(o.value)}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 /** Setting up the desktop app, or loading a newer export into it. */
 export function DesktopSetup({ mode, dataDir, onDone, onCancel }: Props) {
   const [step, setStep] = useState<Step>('pick')
@@ -33,6 +87,7 @@ export function DesktopSetup({ mode, dataDir, onDone, onCancel }: Props) {
   const [job, setJob] = useState<ImportJob | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [howto, setHowto] = useState(false)
 
   // Follow the import until it's done.
   useEffect(() => {
@@ -109,8 +164,12 @@ export function DesktopSetup({ mode, dataDir, onDone, onCancel }: Props) {
   const stages: Stage[] = insp?.kind === 'db' ? ['copy', 'link'] : insp?.kind === 'zip' ? ['unzip', 'import', 'link'] : ['import', 'link']
 
   return (
-    <div className="setup" role="dialog" aria-modal="true" aria-label={mode === 'setup' ? 'Persiapan Kenangly' : 'Perbarui chat'}>
-      <div className="lock__glow" aria-hidden="true" />
+    <div className={`setup${step === 'pick' ? ' setup--welcome' : ''}`} role="dialog" aria-modal="true" aria-label={mode === 'setup' ? 'Persiapan Kenangly' : 'Perbarui chat'}>
+      <div className="aurora" aria-hidden="true">
+        <span />
+        <span />
+        <span />
+      </div>
       {onCancel && step !== 'import' && (
         <button type="button" className="icon-button setup__close" aria-label="Tutup" onClick={onCancel}>
           <Icon name="close" size={22} />
@@ -118,133 +177,135 @@ export function DesktopSetup({ mode, dataDir, onDone, onCancel }: Props) {
       )}
       <div key={step} className="setup__card">
         {step === 'pick' && (
-          <>
-            <span className="lock__icon setup__logo" aria-hidden="true">
-              <Icon name="chat" size={32} />
-            </span>
-            <h1 className="setup__title">{mode === 'setup' ? 'Selamat datang di Kenangly' : 'Perbarui chat'}</h1>
-            <p className="setup__lead">
-              {mode === 'setup'
-                ? 'Arsip chat WhatsApp kalian, tersimpan rapi di komputer ini. Mulai dari hasil ekspor chat-nya.'
-                : 'Pilih hasil ekspor yang lebih baru. Media yang sudah ada tidak disalin ulang.'}
-            </p>
-            <ol className="setup__howto">
-              <li>
-                Di HP, buka chat-nya lalu ketuk <b>⋮ → Lainnya → Ekspor chat</b>
-              </li>
-              <li>
-                Pilih <b>Sertakan media</b>, lalu kirim file .zip-nya ke komputer ini
-              </li>
-              <li>Pilih file itu di sini</li>
-            </ol>
-            <div className="setup__actions">
-              <button type="button" className="setup__primary" disabled={busy} onClick={() => pick('file')}>
-                <Icon name="file" size={18} />
-                {busy ? 'Membaca…' : 'Pilih file ekspor'}
-              </button>
-              <button type="button" className="setup__secondary" disabled={busy} onClick={() => pick('folder')}>
-                <Icon name="folder" size={18} />
+          <div className="welcome">
+            <img className="welcome__mark" src="/favicon.svg" alt="" width={88} height={88} />
+            <h1 className="welcome__word">{mode === 'setup' ? 'Kenangly' : 'Perbarui chat'}</h1>
+            <p className="welcome__tag">{mode === 'setup' ? 'Setiap percakapan, tersimpan indah.' : 'Pilih ekspor yang lebih baru.'}</p>
+
+            <button type="button" className={`welcome__drop${busy ? ' is-busy' : ''}`} disabled={busy} onClick={() => pick('file')}>
+              <span className="welcome__drop-icon" aria-hidden="true">
+                {busy ? <span className="welcome__spin" /> : <Icon name="file" size={22} />}
+              </span>
+              <span className="welcome__drop-text">
+                <strong>{busy ? 'Membaca ekspor…' : 'Pilih ekspor WhatsApp'}</strong>
+                <small>File .zip dari &ldquo;Ekspor chat&rdquo;</small>
+              </span>
+              <Icon name="chevronRight" size={20} />
+            </button>
+
+            <div className="welcome__links">
+              <button type="button" disabled={busy} onClick={() => pick('folder')}>
                 Pilih folder
               </button>
+              <span aria-hidden="true">·</span>
+              <button type="button" aria-expanded={howto} onClick={() => setHowto(!howto)}>
+                Cara ekspor
+              </button>
             </div>
-            <p className="setup__hint">Bisa .zip, folder berisi .txt dan media, file .txt saja, atau chat.db dari Kenangly lain.</p>
-          </>
+
+            {howto && (
+              <ol className="welcome__howto" aria-label="Cara ekspor dari HP">
+                <li>
+                  <span>
+                    <b>⋮</b> Lainnya
+                  </span>
+                </li>
+                <li>
+                  <span>Ekspor chat</span>
+                </li>
+                <li>
+                  <span>Sertakan media</span>
+                </li>
+              </ol>
+            )}
+
+            {error && <p className="setup__error">{error}</p>}
+            <p className="welcome__foot" title={dataDir}>
+              <Icon name="lock" size={13} />
+              Tersimpan hanya di perangkat ini
+            </p>
+          </div>
         )}
 
         {step === 'who' && insp?.senders && (
-          <>
-            <h1 className="setup__title">Siapa saja di chat ini?</h1>
-            <p className="setup__lead">
-              {num(insp.total ?? 0)} pesan dari {insp.senders.length} orang · <span className="setup__file">{baseName(insp.path)}</span>
-            </p>
+          <div className="choose">
+            <FileChip path={insp.path} sub={`${num(insp.total ?? 0)} pesan · ${insp.senders.length} orang`} onChange={() => setStep('pick')} />
 
-            <fieldset className="setup__field">
-              <legend>Kamu yang mana?</legend>
-              <small>Pesanmu tampil di kanan, seperti di WhatsApp.</small>
-              <div className="setup__choices">
-                {insp.senders.slice(0, 8).map((s) => (
-                  <label key={s.name} className={`setup__choice${me === s.name ? ' is-active' : ''}`}>
-                    <input type="radio" name="me" checked={me === s.name} onChange={() => setMe(s.name)} />
-                    <strong>{s.name}</strong>
-                    <small>{num(s.count)} pesan</small>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
+            <h1 className="choose__q">Kamu yang mana?</h1>
+            <div className="choose__people" role="radiogroup" aria-label="Kamu yang mana?">
+              {insp.senders.slice(0, 8).map((s, i) => (
+                <button
+                  key={s.name}
+                  type="button"
+                  role="radio"
+                  aria-checked={me === s.name}
+                  className={`person${me === s.name ? ' is-active' : ''}`}
+                  onClick={() => setMe(s.name)}
+                >
+                  <span className={`person__avatar series-${(i % 2) + 1}`}>{initial(s.name)}</span>
+                  <strong>{s.name}</strong>
+                  <small>{num(s.count)} pesan</small>
+                  <span className="person__check" aria-hidden="true">
+                    <Icon name="check" size={14} />
+                  </span>
+                </button>
+              ))}
+            </div>
 
-            <fieldset className="setup__field">
-              <legend>Diekspor dari HP siapa?</legend>
-              <small>Dipakai untuk pesan sistem seperti &ldquo;Kamu menghapus pesan ini&rdquo;.</small>
-              <div className="setup__choices">
-                {insp.senders.slice(0, 8).map((s) => (
-                  <label key={s.name} className={`setup__choice${exporter === s.name ? ' is-active' : ''}`}>
-                    <input type="radio" name="exporter" checked={exporter === s.name} onChange={() => setExporter(s.name)} />
-                    <strong>{s.name}</strong>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-
-            <fieldset className="setup__field">
-              <legend>Zona waktu HP itu</legend>
-              <small>Jam di ekspor WhatsApp mengikuti zona waktu HP yang mengekspor.</small>
-              <div className="setup__choices setup__choices--zones">
-                {zones.map((z) => (
-                  <label key={z.tz} className={`setup__choice${tz === z.tz ? ' is-active' : ''}`} title={z.sub}>
-                    <input type="radio" name="tz" checked={tz === z.tz} onChange={() => setTz(z.tz)} />
-                    <strong>{z.label}</strong>
-                    <small>{z.tz}</small>
-                  </label>
-                ))}
-                <label className={`setup__choice${tz === 'other' ? ' is-active' : ''}`}>
-                  <input type="radio" name="tz" checked={tz === 'other'} onChange={() => setTz('other')} />
-                  <strong>Lainnya</strong>
-                  <small>di luar Indonesia</small>
-                </label>
-              </div>
+            <div className="choose__rows">
+              <Segmented
+                label="Diekspor dari HP"
+                value={exporter}
+                options={insp.senders.slice(0, 4).map((s) => ({ value: s.name, label: s.name }))}
+                onChange={setExporter}
+              />
+              <Segmented
+                label="Zona waktu HP"
+                value={tz}
+                options={[...zones.map((z) => ({ value: z.tz as string, label: z.label, title: z.sub })), { value: 'other', label: 'Lain' }]}
+                onChange={setTz}
+              />
               {tz === 'other' && (
                 <input
                   className="setup__input"
                   type="text"
                   value={otherTz}
-                  placeholder="contoh: Asia/Singapore"
+                  placeholder="Asia/Singapore"
                   aria-label="Zona waktu"
                   onChange={(e) => setOtherTz(e.target.value)}
                 />
               )}
-            </fieldset>
-
-            <div className="setup__actions setup__actions--row">
-              <button type="button" className="setup__secondary" onClick={() => setStep('pick')}>
-                Kembali
-              </button>
-              <button type="button" className="setup__primary" disabled={busy || (tz === 'other' && !otherTz.trim())} onClick={start}>
-                Impor chat
-              </button>
             </div>
-          </>
+
+            {error && <p className="setup__error">{error}</p>}
+            <button type="button" className="choose__go" disabled={busy || (tz === 'other' && !otherTz.trim())} onClick={start}>
+              Impor chat
+              <Icon name="chevronRight" size={20} />
+            </button>
+          </div>
         )}
 
         {step === 'media' && insp && (
-          <>
-            <h1 className="setup__title">Folder medianya di mana?</h1>
-            <p className="setup__lead">
-              <span className="setup__file">{baseName(insp.path)}</span> berisi pesan saja. Pilih folder foto, video dan voice note-nya supaya ikut
-              tampil.
-            </p>
-            <button type="button" className="setup__pathpick" onClick={pickMedia}>
-              <Icon name="folder" size={18} />
-              <span>{media || 'Pilih folder media…'}</span>
+          <div className="choose">
+            <FileChip path={insp.path} sub="Database Kenangly" onChange={() => setStep('pick')} />
+            <h1 className="choose__q">Folder medianya?</h1>
+            <p className="choose__sub">Foto, video dan voice note ikut tampil.</p>
+            <button type="button" className={`welcome__drop${media ? ' is-set' : ''}`} onClick={pickMedia}>
+              <span className="welcome__drop-icon" aria-hidden="true">
+                <Icon name={media ? 'check' : 'folder'} size={22} />
+              </span>
+              <span className="welcome__drop-text">
+                <strong>{media ? baseName(media) : 'Pilih folder media'}</strong>
+                <small>{media || 'Opsional'}</small>
+              </span>
+              <Icon name="chevronRight" size={20} />
             </button>
-            <div className="setup__actions setup__actions--row">
-              <button type="button" className="setup__secondary" onClick={() => setStep('pick')}>
-                Kembali
-              </button>
-              <button type="button" className="setup__primary" disabled={busy} onClick={start}>
-                {media ? 'Impor chat' : 'Lewati, tanpa media'}
-              </button>
-            </div>
-          </>
+            {error && <p className="setup__error">{error}</p>}
+            <button type="button" className="choose__go" disabled={busy} onClick={start}>
+              {media ? 'Impor chat' : 'Lanjut tanpa media'}
+              <Icon name="chevronRight" size={20} />
+            </button>
+          </div>
         )}
 
         {step === 'import' && (
@@ -291,8 +352,7 @@ export function DesktopSetup({ mode, dataDir, onDone, onCancel }: Props) {
           </>
         )}
 
-        {error && step !== 'import' && <p className="setup__error">{error}</p>}
-        {mode === 'setup' && step === 'pick' && <p className="setup__foot">Data disimpan di {dataDir}</p>}
+        {error && step === 'pin' && <p className="setup__error">{error}</p>}
       </div>
     </div>
   )
