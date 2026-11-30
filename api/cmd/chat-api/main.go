@@ -27,15 +27,17 @@ func main() {
 	dbPath := flag.String("db", env("CHAT_DB", "data/chat.db"), "SQLite database produced by the importer")
 	media := flag.String("media", os.Getenv("CHAT_MEDIA_ROOT"), "media root directory (optional)")
 	addr := flag.String("addr", env("CHAT_ADDR", ":8080"), "listen address")
+	pin := flag.String("pin", os.Getenv("CHAT_PIN"), "PIN that unlocks the app (optional; prefer the CHAT_PIN env var)")
+	lockAfter := flag.Duration("lock-after", envDuration("CHAT_LOCK_AFTER", 30*time.Minute), "ask for the PIN again after this long without use")
 	flag.Parse()
 
-	if err := run(*dbPath, *media, *addr); err != nil {
+	if err := run(*dbPath, *media, *addr, *pin, *lockAfter); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}
 }
 
-func run(dbPath, media, addr string) error {
+func run(dbPath, media, addr, pin string, lockAfter time.Duration) error {
 	if _, err := os.Stat(dbPath); err != nil {
 		return fmt.Errorf("database %q not found; run `make import` first", dbPath)
 	}
@@ -62,9 +64,16 @@ func run(dbPath, media, addr string) error {
 		web = w
 	}
 
+	api := server.New(db, mediaRoot, web)
+	if pin != "" {
+		if err := api.SetPIN(pin, lockAfter); err != nil {
+			return err
+		}
+	}
+
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           server.New(db, mediaRoot, web).Handler(),
+		Handler:           api.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
@@ -78,11 +87,18 @@ func run(dbPath, media, addr string) error {
 		srv.Shutdown(shutdownCtx)
 	}()
 
-	log.Printf("chat-api listening on %s (db=%s, media=%v, web=%v)", addr, dbPath, mediaRoot != nil, web != nil)
+	log.Printf("chat-api listening on %s (db=%s, media=%v, web=%v, pin lock=%v)", addr, dbPath, mediaRoot != nil, web != nil, pin != "")
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil
+}
+
+func envDuration(key string, def time.Duration) time.Duration {
+	if d, err := time.ParseDuration(os.Getenv(key)); err == nil && d > 0 {
+		return d
+	}
+	return def
 }
 
 func env(key, def string) string {

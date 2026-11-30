@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io/fs"
 	"log"
+	"mime"
 	"net/http"
 	"os"
 	"path"
@@ -22,6 +23,7 @@ type Server struct {
 	stats     statsCache
 	music     musicCache
 	words     wordsCache
+	lock      *pinLock // nil: no PIN lock
 	// openverse and client are overridable in tests; zero values use the real service.
 	openverse string
 	client    *http.Client
@@ -35,6 +37,9 @@ func New(db *sql.DB, mediaRoot *os.Root, web fs.FS) *Server {
 // Handler returns the HTTP routes.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/auth", s.handleAuthStatus)
+	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
+	mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
 	mux.HandleFunc("GET /api/health", s.handleHealth)
 	mux.HandleFunc("GET /api/messages", s.handleMessages)
 	mux.HandleFunc("GET /api/search", s.handleSearch)
@@ -52,7 +57,7 @@ func (s *Server) Handler() http.Handler {
 	if s.web != nil {
 		mux.Handle("/", spa(s.web))
 	}
-	return logRequests(mux)
+	return logRequests(s.guard(mux))
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
@@ -104,11 +109,23 @@ func (s *Server) participants(r *http.Request) ([]string, error) {
 	return names, rows.Err()
 }
 
+func init() {
+	// The PWA manifest; Go doesn't know the extension.
+	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
+}
+
 // spa serves static files and falls back to index.html for client routes.
+// Hashed build assets are cached for good; the page, manifest and service
+// worker are revalidated so updates show up.
 func spa(web fs.FS) http.Handler {
 	files := http.FileServerFS(web)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+		if strings.HasPrefix(name, "assets/") {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
 		if name != "" {
 			if _, err := fs.Stat(web, name); errors.Is(err, fs.ErrNotExist) {
 				http.ServeFileFS(w, r, web, "index.html")

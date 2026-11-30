@@ -37,6 +37,8 @@ interface Props {
   onOpenStats: () => void
   onOpenMemories: () => void
   onOpenStarred: () => void
+  /** Set when a PIN lock is on: locks the app now. */
+  onLock?: () => void
   /** A message to jump to, requested from outside (a new object each time). */
   jump: { seq: number } | null
   /** Another page sits on top; keyboard shortcuts stay off. */
@@ -72,7 +74,7 @@ interface ChatWindow {
   base: number
 }
 
-export function ChatView({ me, participants, onChangeMe, names, nameOf, onChangeName, total, firstAt, lastAt, onOpenStats, onOpenMemories, onOpenStarred, jump, covered }: Props) {
+export function ChatView({ me, participants, onChangeMe, names, nameOf, onChangeName, total, firstAt, lastAt, onOpenStats, onOpenMemories, onOpenStarred, onLock, jump, covered }: Props) {
   const [win, setWin] = useState<ChatWindow | null>(null)
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [loadingNewer, setLoadingNewer] = useState(false)
@@ -307,6 +309,7 @@ export function ChatView({ me, participants, onChangeMe, names, nameOf, onChange
             names={names}
             nameOf={nameOf}
             onChangeName={onChangeName}
+            onLock={onLock}
           />
         </div>
       </header>

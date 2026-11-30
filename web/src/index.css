@@ -6787,3 +6787,270 @@ label.memvideo__item {
   color: var(--muted);
   font-size: 0.78rem;
 }
+
+/* ---------- PIN lock ---------- */
+
+.settings__lock {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.7rem 0.8rem;
+  border: 0;
+  border-radius: 12px;
+  background: var(--placeholder);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.settings__lock svg {
+  color: var(--accent);
+}
+
+.settings__lock span {
+  display: grid;
+}
+
+.settings__lock small {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.settings__lock:hover,
+.settings__lock:focus-visible {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  outline: none;
+}
+
+.lock {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: max(1.5rem, env(safe-area-inset-top)) 1rem max(1.5rem, env(safe-area-inset-bottom));
+  background: var(--bg);
+  color: var(--text);
+  animation: lock-in 0.2s ease-out;
+}
+
+@keyframes lock-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.lock.is-leaving {
+  opacity: 0;
+  scale: 1.04;
+  transition:
+    opacity 0.26s ease,
+    scale 0.26s ease;
+  pointer-events: none;
+}
+
+.lock__glow {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(60% 45% at 50% 0%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 70%),
+    radial-gradient(50% 40% at 100% 100%, color-mix(in srgb, var(--series-1) 14%, transparent), transparent 70%);
+  pointer-events: none;
+}
+
+.lock__body {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  width: min(100%, 20rem);
+}
+
+.lock__icon {
+  display: grid;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  margin-bottom: 1rem;
+  border-radius: 22px;
+  background: linear-gradient(135deg, #25d366, var(--accent) 60%, #017561);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--accent) 35%, transparent);
+  color: #fff;
+}
+
+.lock__title {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.lock__sub {
+  margin: 0.3rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.lock__dots {
+  display: flex;
+  gap: 0.9rem;
+  margin-top: 1.6rem;
+}
+
+.lock__dots span {
+  width: 14px;
+  height: 14px;
+  border: 2px solid color-mix(in srgb, var(--text) 45%, transparent);
+  border-radius: 50%;
+  transition:
+    background 0.12s,
+    border-color 0.12s,
+    scale 0.12s;
+}
+
+.lock__dots span.is-filled {
+  border-color: var(--accent);
+  background: var(--accent);
+  scale: 1.1;
+}
+
+.is-shaking {
+  animation: lock-shake 0.42s ease;
+}
+
+@keyframes lock-shake {
+  0%,
+  100% {
+    translate: 0;
+  }
+  20%,
+  60% {
+    translate: -10px;
+  }
+  40%,
+  80% {
+    translate: 10px;
+  }
+}
+
+.lock__form {
+  display: flex;
+  gap: 0.5rem;
+  width: 100%;
+  margin-top: 1.5rem;
+}
+
+.lock__form input {
+  flex: 1;
+  min-width: 0;
+  height: 3rem;
+  padding: 0 1rem;
+  border: 1px solid var(--header-border);
+  border-radius: 14px;
+  background: var(--header);
+  color: var(--text);
+  font: inherit;
+  font-size: 1.05rem;
+  letter-spacing: 0.15em;
+}
+
+.lock__form input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.lock__form button {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border: 0;
+  border-radius: 14px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+
+.lock__form button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.lock__status {
+  min-height: 2.6em;
+  margin: 0.9rem 0 0;
+  color: #c62f35;
+  font-size: 0.85rem;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.lock__pad {
+  display: grid;
+  grid-template-columns: repeat(3, 4.5rem);
+  gap: 0.9rem 1.4rem;
+  margin-top: 0.4rem;
+}
+
+.lock__key {
+  display: grid;
+  place-items: center;
+  width: 4.5rem;
+  height: 4.5rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--header);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font: inherit;
+  font-size: 1.65rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    scale 0.08s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.lock__key:hover {
+  background: color-mix(in srgb, var(--accent) 10%, var(--header));
+}
+
+.lock__key:active:not(:disabled) {
+  scale: 0.92;
+  background: color-mix(in srgb, var(--accent) 22%, var(--header));
+}
+
+.lock__key:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.lock__key:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.lock__key--del {
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-shaking {
+    animation: none;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .lock__status {
+    color: #ff7a7e;
+  }
+}

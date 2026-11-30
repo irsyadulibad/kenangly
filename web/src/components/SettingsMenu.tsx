@@ -10,6 +10,8 @@ interface Props {
   names: Record<string, string>
   nameOf: (original: string) => string
   onChangeName: (original: string, display: string) => void
+  /** Shown as "Kunci sekarang" when a PIN lock is on. */
+  onLock?: () => void
 }
 
 const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -31,7 +33,7 @@ const clock = (iso: string, choice: TimeZoneChoice) =>
 
 const initial = (name: string) => name.trim().charAt(0).toUpperCase() || '?'
 
-export function SettingsMenu({ me, participants, onChangeMe, names, nameOf, onChangeName }: Props) {
+export function SettingsMenu({ me, participants, onChangeMe, names, nameOf, onChangeName, onLock }: Props) {
   const [open, setOpen] = useState(false)
   // Clock previews use the time the panel was opened.
   const [now, setNow] = useState(nowIso)
@@ -159,6 +161,25 @@ export function SettingsMenu({ me, participants, onChangeMe, names, nameOf, onCh
               ))}
             </div>
           </section>
+
+          {onLock && (
+            <section className="settings__section">
+              <button
+                type="button"
+                className="settings__lock"
+                onClick={() => {
+                  setOpen(false)
+                  onLock()
+                }}
+              >
+                <Icon name="lock" size={18} />
+                <span>
+                  Kunci sekarang
+                  <small>PIN diminta lagi untuk membuka</small>
+                </span>
+              </button>
+            </section>
+          )}
         </div>
       )}
     </div>

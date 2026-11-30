@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChatView } from './components/ChatView'
 import { GalleryPage } from './components/gallery/GalleryPage'
 import { MemoriesPage } from './components/memories/MemoriesPage'
@@ -7,8 +7,9 @@ import { MemoryVideoPage } from './components/memvideo/MemoryVideoPage'
 import { StatsPage } from './components/stats/StatsPage'
 import { StarredPage } from './components/starred/StarredPage'
 import { WordsPage } from './components/words/WordsPage'
+import { LockScreen } from './components/LockScreen'
 import { TimeZoneProvider } from './components/TimeZoneProvider'
-import { api } from './lib/api'
+import { api, LOCKED_EVENT, type AuthStatus } from './lib/api'
 import type { Health } from './lib/types'
 
 const POV_KEY = 'personal-chat:pov'
@@ -26,7 +27,15 @@ function loadNames(): Record<string, string> {
 
 // Overlays above the chat, each with its own URL so the phone's back button works.
 type Route = 'chat' | 'stats' | 'media' | 'memories' | 'wrapped' | 'video' | 'starred' | 'words'
-const paths: Record<string, Route> = { '/stats': 'stats', '/gallery': 'media', '/memories': 'memories', '/wrapped': 'wrapped', '/memory-video': 'video', '/starred': 'starred', '/words': 'words' }
+const paths: Record<string, Route> = {
+  '/stats': 'stats',
+  '/gallery': 'media',
+  '/memories': 'memories',
+  '/wrapped': 'wrapped',
+  '/memory-video': 'video',
+  '/starred': 'starred',
+  '/words': 'words',
+}
 const routeOf = (): Route => paths[location.pathname] ?? 'chat'
 
 /** Default POV (right-hand bubbles). Override with VITE_ME in web/.env.local. */
@@ -47,6 +56,78 @@ function App() {
   const [route, setRoute] = useState(routeOf)
   // Bumped to make the chat jump to a message picked elsewhere (gallery).
   const [jump, setJump] = useState<{ seq: number } | null>(null)
+  // PIN lock: the app stays mounted under the lock screen, so unlocking
+  // returns to the same place.
+  const [auth, setAuth] = useState<AuthStatus | null>(null)
+  const [locked, setLocked] = useState(false)
+  // A request was refused mid-use; its view may show an error, so it remounts on unlock.
+  const refused = useRef(false)
+  const [generation, setGeneration] = useState(0)
+
+  useEffect(() => {
+    api
+      .authStatus()
+      .then((st) => {
+        setAuth(st)
+        setLocked(st.enabled && !st.authenticated)
+      })
+      .catch((e: Error) => setError(e.message))
+  }, [])
+
+  useEffect(() => {
+    const onLocked = () => {
+      refused.current = true
+      setLocked(true)
+      api
+        .authStatus()
+        .then(setAuth)
+        .catch(() => {})
+    }
+    window.addEventListener(LOCKED_EVENT, onLocked)
+    return () => window.removeEventListener(LOCKED_EVENT, onLocked)
+  }, [])
+
+  // Back after longer than the lock timeout: ask the server before showing anything.
+  useEffect(() => {
+    if (!auth?.enabled) return
+    const lockAfterMs = (auth.lockAfterSec ?? 1800) * 1000
+    let hiddenAt = 0
+    const onVisibility = () => {
+      if (document.hidden) {
+        hiddenAt = Date.now()
+        return
+      }
+      if (!hiddenAt || Date.now() - hiddenAt < lockAfterMs - 5000) return
+      api
+        .authStatus()
+        .then((st) => {
+          if (st.authenticated) return
+          setAuth(st)
+          setLocked(true)
+        })
+        .catch(() => {})
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [auth?.enabled, auth?.lockAfterSec])
+
+  const unlock = useCallback(() => {
+    setLocked(false)
+    if (refused.current) {
+      refused.current = false
+      setGeneration((g) => g + 1)
+    }
+  }, [])
+
+  const lockNow = useCallback(() => {
+    void api.logout().finally(() => {
+      setLocked(true)
+      api
+        .authStatus()
+        .then(setAuth)
+        .catch(() => {})
+    })
+  }, [])
 
   useEffect(() => {
     const onPop = () => setRoute(routeOf())
@@ -96,15 +177,18 @@ function App() {
     [navigate],
   )
 
+  // The chat itself loads once unlocked.
+  const ready = auth != null && !locked
   useEffect(() => {
+    if (!ready || health) return
     api
       .health()
       .then((h) => {
         setHealth(h)
         setMe(initialPov(h.participants))
       })
-      .catch((e: Error) => setError(e.message))
-  }, [])
+      .catch((e: Error) => e.message !== 'locked' && setError(e.message))
+  }, [ready, health])
 
   const changeMe = (name: string) => {
     localStorage.setItem(POV_KEY, name)
@@ -123,61 +207,66 @@ function App() {
   const nameOf = useCallback((original: string) => names[original]?.trim() || original, [names])
 
   if (error) return <div className="chat-status">API tidak bisa dihubungi: {error}</div>
-  if (!health || !me) return <div className="chat-status">Memuat…</div>
+  const lockScreen = auth && locked && <LockScreen digits={auth.digits ?? 0} retryAfter={auth.retryAfter} onUnlocked={unlock} />
+  if (!health || !me) return lockScreen || <div className="chat-status">Memuat…</div>
 
   return (
-    <TimeZoneProvider>
-      <ChatView
-        me={me}
-        participants={health.participants}
-        onChangeMe={changeMe}
-        names={names}
-        nameOf={nameOf}
-        onChangeName={changeName}
-        total={health.messages}
-        firstAt={health.firstAt}
-        lastAt={health.lastAt}
-        onOpenStats={openStats}
-        onOpenMemories={openMemories}
-        onOpenStarred={openStarred}
-        jump={jump}
-        covered={route !== 'chat'}
-      />
-      {/* Overlays stay stacked so each keeps its scroll position on the way back. */}
-      {(route === 'stats' || route === 'media' || route === 'words') && (
-        <StatsPage
-          participants={health.participants}
-          me={me}
-          nameOf={nameOf}
-          onClose={closeStats}
-          onOpenGallery={openGallery}
-          onOpenMemories={openMemories}
-          onOpenWrapped={openWrapped}
-          onOpenWords={openWords}
-          covered={route !== 'stats'}
-        />
-      )}
-      {route === 'media' && <GalleryPage me={me} nameOf={nameOf} onClose={closeGallery} onShowInChat={showInChat} />}
-      {route === 'wrapped' && (
-        <WrappedPage participants={health.participants} me={me} nameOf={nameOf} onClose={closeWrapped} />
-      )}
-      {route === 'words' && <WordsPage participants={health.participants} nameOf={nameOf} onClose={closeWords} />}
-      {route === 'starred' && (
-        <StarredPage me={me} participants={health.participants} nameOf={nameOf} onClose={closeStarred} onShowInChat={showInChat} />
-      )}
-      {route === 'video' && <MemoryVideoPage participants={health.participants} me={me} nameOf={nameOf} onClose={closeVideo} />}
-      {route === 'memories' && (
-        <MemoriesPage
-          participants={health.participants}
-          me={me}
-          nameOf={nameOf}
-          firstAt={health.firstAt}
-          onClose={closeMemories}
-          onShowInChat={showInChat}
-          onMakeVideo={openVideo}
-        />
-      )}
-    </TimeZoneProvider>
+    <>
+      <div key={generation} className="app" inert={locked} aria-hidden={locked || undefined}>
+        <TimeZoneProvider>
+          <ChatView
+            me={me}
+            participants={health.participants}
+            onChangeMe={changeMe}
+            names={names}
+            nameOf={nameOf}
+            onChangeName={changeName}
+            total={health.messages}
+            firstAt={health.firstAt}
+            lastAt={health.lastAt}
+            onOpenStats={openStats}
+            onOpenMemories={openMemories}
+            onOpenStarred={openStarred}
+            onLock={auth?.enabled ? lockNow : undefined}
+            jump={jump}
+            covered={route !== 'chat'}
+          />
+          {/* Overlays stay stacked so each keeps its scroll position on the way back. */}
+          {(route === 'stats' || route === 'media' || route === 'words') && (
+            <StatsPage
+              participants={health.participants}
+              me={me}
+              nameOf={nameOf}
+              onClose={closeStats}
+              onOpenGallery={openGallery}
+              onOpenMemories={openMemories}
+              onOpenWrapped={openWrapped}
+              onOpenWords={openWords}
+              covered={route !== 'stats'}
+            />
+          )}
+          {route === 'media' && <GalleryPage me={me} nameOf={nameOf} onClose={closeGallery} onShowInChat={showInChat} />}
+          {route === 'wrapped' && <WrappedPage participants={health.participants} me={me} nameOf={nameOf} onClose={closeWrapped} />}
+          {route === 'words' && <WordsPage participants={health.participants} nameOf={nameOf} onClose={closeWords} />}
+          {route === 'starred' && (
+            <StarredPage me={me} participants={health.participants} nameOf={nameOf} onClose={closeStarred} onShowInChat={showInChat} />
+          )}
+          {route === 'video' && <MemoryVideoPage participants={health.participants} me={me} nameOf={nameOf} onClose={closeVideo} />}
+          {route === 'memories' && (
+            <MemoriesPage
+              participants={health.participants}
+              me={me}
+              nameOf={nameOf}
+              firstAt={health.firstAt}
+              onClose={closeMemories}
+              onShowInChat={showInChat}
+              onMakeVideo={openVideo}
+            />
+          )}
+        </TimeZoneProvider>
+      </div>
+      {lockScreen}
+    </>
   )
 }
 

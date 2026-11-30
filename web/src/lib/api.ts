@@ -1,7 +1,11 @@
 import type { GalleryKind, GalleryPage, Health, Memory, MessagePage, SearchPage, SeekResult, Stats, StickerUse, Track, TrendResult, WordsResult } from './types'
 
+/** Fired when the server says the session ended; the app shows the lock screen. */
+export const LOCKED_EVENT = 'personal-chat:locked'
+
 async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(path, { signal })
+  if (res.status === 401) window.dispatchEvent(new Event(LOCKED_EVENT))
   if (!res.ok) {
     const body = await res.json().catch(() => null)
     throw new Error(body?.error ?? `${res.status} ${res.statusText}`)
@@ -9,7 +13,35 @@ async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   return res.json()
 }
 
+export interface AuthStatus {
+  enabled: boolean
+  authenticated: boolean
+  /** PIN length when it is all digits, else 0. */
+  digits?: number
+  lockAfterSec?: number
+  /** Seconds until logins are allowed again after too many wrong PINs. */
+  retryAfter?: number
+}
+
+export type LoginResult = { ok: true } | { ok: false; attemptsLeft?: number; retryAfter?: number; error: string }
+
 export const api = {
+  authStatus: () => get<AuthStatus>('/api/auth'),
+
+  login: async (pin: string): Promise<LoginResult> => {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin }),
+    })
+    if (res.ok) return { ok: true }
+    const body = await res.json().catch(() => ({}))
+    return { ok: false, error: body.error ?? res.statusText, attemptsLeft: body.attemptsLeft, retryAfter: body.retryAfter }
+  },
+
+  /** Ends the session now ("Kunci sekarang"). */
+  logout: () => fetch('/api/auth/logout', { method: 'POST' }).then(() => undefined),
+
   health: () => get<Health>('/api/health'),
 
   /** Newest page, or older/newer than a seq, or a window centred on one. */
