@@ -3,14 +3,21 @@ package parser
 import (
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
 
-const editedTag = "<This message was edited>"
+// Fixed strings WhatsApp writes, in English and Indonesian exports.
+var (
+	editedTags     = []string{"<This message was edited>", "<Pesan ini diedit>"}
+	mediaOmitted   = []string{"<Media omitted>", "<Media tidak disertakan>"}
+	deletedBodies  = []string{"You deleted this message", "This message was deleted", "Anda menghapus pesan ini", "Pesan ini dihapus"}
+	exporterActors = []string{"You", "Anda"}
+)
 
 var (
-	attachmentRe = regexp.MustCompile(`^(.+?) \(file attached\)$`)
+	attachmentRe = regexp.MustCompile(`^(.+?) \(file (?:attached|terlampir)\)$`)
 	locationRe   = regexp.MustCompile(`^location: https://maps\.google\.com/\?q=(-?[0-9.]+),(-?[0-9.]+)`)
 	viewOnceRe   = regexp.MustCompile(`^<View once (\w+) message omitted>$`)
 )
@@ -30,6 +37,11 @@ var systemMatchers = []systemMatcher{
 	{regexp.MustCompile(`^(.+) pinned a message$`), "pinned", 1},
 	{regexp.MustCompile(`^Your security code with (.+) changed\.`), "security_code_changed", -1},
 	{regexp.MustCompile(`^Only messages that mention .*@AI`), "meta_ai_notice", -1},
+
+	{regexp.MustCompile(`^Anda memblokir kontak ini\.`), "blocked", 0},
+	{regexp.MustCompile(`^Anda membuka blokir kontak ini\.`), "unblocked", 0},
+	{regexp.MustCompile(`^(.+) menyematkan pesan$`), "pinned", 1},
+	{regexp.MustCompile(`^Kode keamanan Anda dengan (.+) telah berubah\.`), "security_code_changed", -1},
 }
 
 func isSystemLine(s string) bool {
@@ -48,9 +60,12 @@ func classify(m *Message, body string, opts Options) {
 		return
 	}
 
-	if strings.HasSuffix(body, editedTag) {
-		m.IsEdited = true
-		body = strings.TrimRight(strings.TrimSuffix(body, editedTag), " ")
+	for _, tag := range editedTags {
+		if strings.HasSuffix(body, tag) {
+			m.IsEdited = true
+			body = strings.TrimRight(strings.TrimSuffix(body, tag), " ")
+			break
+		}
 	}
 
 	first, caption, _ := strings.Cut(body, "\n")
@@ -59,12 +74,12 @@ func classify(m *Message, body string, opts Options) {
 	case body == "":
 		m.Type = TypeUnknown
 
-	case body == "You deleted this message" || body == "This message was deleted":
+	case slices.Contains(deletedBodies, body):
 		m.Type = TypeDeleted
 		m.Actor = m.Sender
 
 	// Omitted media may carry a caption on the following lines.
-	case first == "<Media omitted>":
+	case slices.Contains(mediaOmitted, first):
 		m.Type = TypeMediaOmitted
 		m.IsOmitted = true
 		m.Body = caption
@@ -124,7 +139,7 @@ func classifySystem(m *Message, body string, opts Options) {
 			m.Actor = opts.Exporter
 		case sm.actorGroup > 0:
 			m.Actor = g[sm.actorGroup]
-			if m.Actor == "You" {
+			if slices.Contains(exporterActors, m.Actor) {
 				m.Actor = opts.Exporter
 			}
 		}

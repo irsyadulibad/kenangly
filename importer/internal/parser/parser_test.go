@@ -50,13 +50,35 @@ func parseAll(t *testing.T, in string) []Message {
 	return out
 }
 
+type want struct {
+	sender, typ, body, attach, event, actor string
+}
+
+func checkMessages(t *testing.T, msgs []Message, cases []want) {
+	t.Helper()
+	if len(msgs) != len(cases) {
+		t.Fatalf("got %d messages, want %d", len(msgs), len(cases))
+	}
+	for i, c := range cases {
+		m := msgs[i]
+		attach := ""
+		if m.Attachment != nil {
+			attach = m.Attachment.Filename
+		}
+		got := want{m.Sender, m.Type, m.Body, attach, m.Event, m.Actor}
+		if got != c {
+			t.Errorf("msg %d:\n got  %+v\n want %+v", i+1, got, c)
+		}
+		if m.Seq != i+1 {
+			t.Errorf("msg %d: seq = %d", i+1, m.Seq)
+		}
+	}
+}
+
 func TestParse(t *testing.T) {
 	msgs := parseAll(t, sample)
 
-	type want struct {
-		sender, typ, body, attach, event, actor string
-	}
-	cases := []want{
+	checkMessages(t, msgs, []want{
 		{"Alice", TypeText, "Halo", "", "", ""},
 		{"Bob", TypeText, "baris satu\nbaris dua", "", "", ""},
 		{"Bob", TypeUnknown, "", "", "", ""},
@@ -80,25 +102,7 @@ func TestParse(t *testing.T) {
 		{"", TypeSystem, "Your security code with Bob changed. Tap to learn more.", "", "security_code_changed", ""},
 		{"Bob", TypeText, "a\nb", "", "", ""},
 		{"Bob", TypeMediaOmitted, "caption media", "", "", ""},
-	}
-
-	if len(msgs) != len(cases) {
-		t.Fatalf("got %d messages, want %d", len(msgs), len(cases))
-	}
-	for i, c := range cases {
-		m := msgs[i]
-		attach := ""
-		if m.Attachment != nil {
-			attach = m.Attachment.Filename
-		}
-		got := want{m.Sender, m.Type, m.Body, attach, m.Event, m.Actor}
-		if got != c {
-			t.Errorf("msg %d:\n got  %+v\n want %+v", i+1, got, c)
-		}
-		if m.Seq != i+1 {
-			t.Errorf("msg %d: seq = %d", i+1, m.Seq)
-		}
-	}
+	})
 
 	if !msgs[13].IsEdited {
 		t.Error("edited flag not set")
@@ -118,5 +122,54 @@ func TestParse(t *testing.T) {
 	}
 	if msgs[1].Raw != "08/10/24, 21:18 - Bob: baris satu\nbaris dua" {
 		t.Errorf("raw = %q", msgs[1].Raw)
+	}
+}
+
+// An Indonesian-locale export: no comma after the date, a dot in the time,
+// translated system strings, and U+200E marks before some names.
+const sampleID = "\ufeff25/04/24 18.39 - Alice: Halo\n" +
+	"25/04/24 18.40 - Bob: baris satu\n" +
+	"baris dua\n" +
+	"25/04/24 18.41 - Bob: <Media tidak disertakan>\n" +
+	"25/04/24 18.42 - Bob: typo dikit <Pesan ini diedit>\n" +
+	"25/04/24 18.43 - Bob: Pesan ini dihapus\n" +
+	"25/04/24 18.44 - Alice: Anda menghapus pesan ini\n" +
+	"23/06/24 18.10 - Bob: \u200eKontak Saya.vcf (file terlampir)\n" +
+	"23/06/24 18.11 - Anda memblokir kontak ini. Ketuk untuk membuka blokir.\n" +
+	"23/06/24 18.12 - Anda membuka blokir kontak ini.\n" +
+	"23/06/24 18.13 - \u200eBob menyematkan pesan\n" +
+	"23/06/24 18.14 - Anda menyematkan pesan\n" +
+	"23/06/24 18.15 - Kode keamanan Anda dengan Bob telah berubah. Ketuk untuk info selengkapnya.\n" +
+	"23/06/24 18.16 - Bob: <Media tidak disertakan>\n" +
+	"caption media\n"
+
+func TestParseIndonesian(t *testing.T) {
+	msgs := parseAll(t, sampleID)
+
+	checkMessages(t, msgs, []want{
+		{"Alice", TypeText, "Halo", "", "", ""},
+		{"Bob", TypeText, "baris satu\nbaris dua", "", "", ""},
+		{"Bob", TypeMediaOmitted, "", "", "", ""},
+		{"Bob", TypeText, "typo dikit", "", "", ""},
+		{"Bob", TypeDeleted, "", "", "", "Bob"},
+		{"Alice", TypeDeleted, "", "", "", "Alice"},
+		{"Bob", TypeContact, "", "Kontak Saya.vcf", "", ""},
+		{"", TypeSystem, "Anda memblokir kontak ini. Ketuk untuk membuka blokir.", "", "blocked", "Alice"},
+		{"", TypeSystem, "Anda membuka blokir kontak ini.", "", "unblocked", "Alice"},
+		{"", TypeSystem, "Bob menyematkan pesan", "", "pinned", "Bob"},
+		{"", TypeSystem, "Anda menyematkan pesan", "", "pinned", "Alice"},
+		{"", TypeSystem, "Kode keamanan Anda dengan Bob telah berubah. Ketuk untuk info selengkapnya.", "", "security_code_changed", ""},
+		{"Bob", TypeMediaOmitted, "caption media", "", "", ""},
+	})
+
+	if !msgs[3].IsEdited {
+		t.Error("edited flag not set")
+	}
+	if got := msgs[0].SentAt.Format("2006-01-02 15:04"); got != "2024-04-25 18:39" {
+		t.Errorf("local date parsed as %s", got)
+	}
+	// The raw line keeps the export exactly as written, marks included.
+	if msgs[9].Raw != "23/06/24 18.13 - \u200eBob menyematkan pesan" {
+		t.Errorf("raw = %q", msgs[9].Raw)
 	}
 }
