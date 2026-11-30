@@ -34,11 +34,12 @@ interface Props {
   onOpenMemories: () => void
   onOpenWrapped: () => void
   onOpenWords: (word?: string) => void
+  onOpenMoments: () => void
   /** Another page sits on top; it handles Escape. */
   covered: boolean
 }
 
-export function StatsPage({ participants, me, nameOf, onClose, onOpenGallery, onOpenMemories, onOpenWrapped, onOpenWords, covered }: Props) {
+export function StatsPage({ participants, me, nameOf, onClose, onOpenGallery, onOpenMemories, onOpenWrapped, onOpenWords, onOpenMoments, covered }: Props) {
   const { choice } = useTimeZone()
   const offset = offsetMinutes(choice)
   const [stats, setStats] = useState<Stats | null>(null)
@@ -107,6 +108,16 @@ export function StatsPage({ participants, me, nameOf, onClose, onOpenGallery, on
               <span className="shortcut__text">
                 <strong>Kenangan</strong>
                 <small>Hari ini di tahun-tahun lalu</small>
+              </span>
+              <span className="shortcut__chev" aria-hidden="true">›</span>
+            </button>
+            <button type="button" className="shortcut" onClick={onOpenMoments}>
+              <span className="shortcut__icon shortcut__icon--moments">
+                <Icon name="star" size={20} />
+              </span>
+              <span className="shortcut__text">
+                <strong>Momen penting</strong>
+                <small>Pesan pertama, “sayang” pertama, dan lainnya</small>
               </span>
               <span className="shortcut__chev" aria-hidden="true">›</span>
             </button>

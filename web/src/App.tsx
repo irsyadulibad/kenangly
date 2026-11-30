@@ -7,6 +7,7 @@ import { MemoryVideoPage } from './components/memvideo/MemoryVideoPage'
 import { StatsPage } from './components/stats/StatsPage'
 import { StarredPage } from './components/starred/StarredPage'
 import { WordsPage } from './components/words/WordsPage'
+import { MomentsPage } from './components/moments/MomentsPage'
 import { LockScreen } from './components/LockScreen'
 import { TimeZoneProvider } from './components/TimeZoneProvider'
 import { api, LOCKED_EVENT, type AuthStatus } from './lib/api'
@@ -26,7 +27,7 @@ function loadNames(): Record<string, string> {
 }
 
 // Overlays above the chat, each with its own URL so the phone's back button works.
-type Route = 'chat' | 'stats' | 'media' | 'memories' | 'wrapped' | 'video' | 'starred' | 'words'
+type Route = 'chat' | 'stats' | 'media' | 'memories' | 'wrapped' | 'video' | 'starred' | 'words' | 'moments'
 const paths: Record<string, Route> = {
   '/stats': 'stats',
   '/gallery': 'media',
@@ -35,6 +36,7 @@ const paths: Record<string, Route> = {
   '/memory-video': 'video',
   '/starred': 'starred',
   '/words': 'words',
+  '/moments': 'moments',
 }
 const routeOf = (): Route => paths[location.pathname] ?? 'chat'
 
@@ -161,6 +163,8 @@ function App() {
   const closeVideo = useCallback(() => goBack('/memories'), [goBack])
   const openWords = useCallback((word?: string) => navigate(word ? `/words?w=${encodeURIComponent(word)}` : '/words'), [navigate])
   const closeWords = useCallback(() => goBack('/stats'), [goBack])
+  const openMoments = useCallback(() => navigate('/moments'), [navigate])
+  const closeMoments = useCallback(() => goBack('/stats'), [goBack])
   const openStarred = useCallback(() => navigate('/starred'), [navigate])
   const closeStarred = useCallback(() => goBack('/'), [goBack])
 
@@ -232,7 +236,7 @@ function App() {
             covered={route !== 'chat'}
           />
           {/* Overlays stay stacked so each keeps its scroll position on the way back. */}
-          {(route === 'stats' || route === 'media' || route === 'words') && (
+          {(route === 'stats' || route === 'media' || route === 'words' || route === 'moments') && (
             <StatsPage
               participants={health.participants}
               me={me}
@@ -242,13 +246,15 @@ function App() {
               onOpenMemories={openMemories}
               onOpenWrapped={openWrapped}
               onOpenWords={openWords}
+          onOpenMoments={openMoments}
               covered={route !== 'stats'}
             />
           )}
           {route === 'media' && <GalleryPage me={me} nameOf={nameOf} onClose={closeGallery} onShowInChat={showInChat} />}
           {route === 'wrapped' && <WrappedPage participants={health.participants} me={me} nameOf={nameOf} onClose={closeWrapped} />}
           {route === 'words' && <WordsPage participants={health.participants} nameOf={nameOf} onClose={closeWords} />}
-          {route === 'starred' && (
+          {route === 'moments' && <MomentsPage me={me} nameOf={nameOf} onClose={closeMoments} onShowInChat={showInChat} />}
+      {route === 'starred' && (
             <StarredPage me={me} participants={health.participants} nameOf={nameOf} onClose={closeStarred} onShowInChat={showInChat} />
           )}
           {route === 'video' && <MemoryVideoPage participants={health.participants} me={me} nameOf={nameOf} onClose={closeVideo} />}

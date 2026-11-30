@@ -1,4 +1,4 @@
-import type { GalleryKind, GalleryPage, Health, Memory, MessagePage, SearchPage, SeekResult, Stats, StickerUse, Track, TrendResult, WordsResult } from './types'
+import type { GalleryKind, GalleryPage, Health, Memory, MessagePage, MilestonesResult, SearchPage, SeekResult, Stats, StickerUse, Track, TrendResult, WordsResult } from './types'
 
 /** Fired when the server says the session ended; the app shows the lock screen. */
 export const LOCKED_EVENT = 'personal-chat:locked'
@@ -79,6 +79,9 @@ export const api = {
   /** One day, or a random day with messages when day is omitted. */
   memoryDay: (day: string | null, offset: number) =>
     get<Memory>(`/api/memories/day?${day ? `day=${day}` : 'random=1'}&offset=${offset}`),
+
+  /** Notable moments, oldest first; offset as for stats. */
+  milestones: (offset: number) => get<MilestonesResult>(`/api/milestones?offset=${offset}`),
 
   /** Most used and most characteristic words, overall and per person. */
   words: () => get<WordsResult>('/api/words'),

@@ -219,3 +219,39 @@ export interface TrendResult {
   months: string[]
   series: TrendSeries[]
 }
+
+// Mirrors api/internal/server/milestones.go.
+
+export type MilestoneKind =
+  | 'first_message'
+  | 'first_reply'
+  | 'first_photo'
+  | 'first_voice'
+  | 'first_video'
+  | 'first_sticker'
+  | 'first_sayang'
+  | 'first_kangen'
+  | 'first_love'
+  | 'count'
+  | 'longest_message'
+  | 'busiest_day'
+  | 'longest_streak'
+  | 'comeback'
+  | 'anniversary'
+
+export interface Milestone {
+  kind: MilestoneKind
+  /** Message number, messages that day, days, years or characters, by kind. */
+  value?: number
+  message: Message
+}
+
+export interface MilestonesResult {
+  offsetMinutes: number
+  firstDay: string
+  lastDay: string
+  total: number
+  /** A message every day from the first to the last. */
+  neverMissed: boolean
+  milestones: Milestone[]
+}

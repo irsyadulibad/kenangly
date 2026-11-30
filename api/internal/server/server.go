@@ -17,13 +17,14 @@ import (
 
 // Server serves the JSON API, media files and (optionally) the built frontend.
 type Server struct {
-	db        *sql.DB
-	mediaRoot *os.Root // nil when no media root is configured
-	web       fs.FS    // nil when no frontend build is embedded
-	stats     statsCache
-	music     musicCache
-	words     wordsCache
-	lock      *pinLock // nil: no PIN lock
+	db         *sql.DB
+	mediaRoot  *os.Root // nil when no media root is configured
+	web        fs.FS    // nil when no frontend build is embedded
+	stats      statsCache
+	music      musicCache
+	words      wordsCache
+	milestones milestonesCache
+	lock       *pinLock // nil: no PIN lock
 	// openverse and client are overridable in tests; zero values use the real service.
 	openverse string
 	client    *http.Client
@@ -49,6 +50,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/stickers", s.handleStickers)
 	mux.HandleFunc("GET /api/memories", s.handleMemories)
 	mux.HandleFunc("GET /api/memories/day", s.handleMemoryDay)
+	mux.HandleFunc("GET /api/milestones", s.handleMilestones)
 	mux.HandleFunc("GET /api/words", s.handleWords)
 	mux.HandleFunc("GET /api/words/trend", s.handleWordTrend)
 	mux.HandleFunc("GET /api/music/search", s.handleMusicSearch)
