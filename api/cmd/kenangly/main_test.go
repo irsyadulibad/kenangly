@@ -161,10 +161,10 @@ func TestLoadChatAndConfig(t *testing.T) {
 }
 
 func TestUnitText(t *testing.T) {
-	u := unitText("budi", "/usr/local/bin/arsip-chat", "/home/budi/Arsip 100%")
+	u := unitText("budi", "/usr/local/bin/kenangly", "/home/budi/Arsip 100%")
 	for _, want := range []string{
 		"User=budi\n",
-		`ExecStart=/usr/local/bin/arsip-chat serve --data "/home/budi/Arsip 100%%"` + "\n",
+		`ExecStart=/usr/local/bin/kenangly serve --data "/home/budi/Arsip 100%%"` + "\n",
 		`ReadWritePaths="/home/budi/Arsip 100%%"` + "\n",
 		"WantedBy=multi-user.target",
 	} {

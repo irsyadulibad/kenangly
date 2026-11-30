@@ -1,5 +1,5 @@
 // Command chat-api serves the chat database, media files and the web UI.
-// For development; arsip-chat is the self-installing binary for a server.
+// For development; kenangly is the self-installing binary for a server.
 //
 //	chat-api --db data/chat.db --media /path/to/media --addr :8080
 package main

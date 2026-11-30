@@ -229,7 +229,7 @@ func copyDB(src, dst string) (int, error) {
 	defer db.Close()
 	var n int
 	if err := db.QueryRow(`SELECT count(*) FROM messages`).Scan(&n); err != nil {
-		return 0, fmt.Errorf("bukan database Arsip Chat: %w", err)
+		return 0, fmt.Errorf("bukan database Kenangly: %w", err)
 	}
 	tmp := dst + ".tmp"
 	os.Remove(tmp)

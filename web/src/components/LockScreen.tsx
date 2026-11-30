@@ -116,7 +116,7 @@ export function LockScreen({ digits, retryAfter = 0, onUnlocked }: Props) {
         <span className="lock__icon" aria-hidden="true">
           <Icon name="lock" size={30} />
         </span>
-        <h1 className="lock__title">Arsip chat terkunci</h1>
+        <h1 className="lock__title">Kenangly terkunci</h1>
         <p className="lock__sub">{digits ? `Masukkan PIN ${digits} digit` : 'Masukkan PIN untuk membuka'}</p>
 
         {digits ? (

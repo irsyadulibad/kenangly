@@ -37,7 +37,7 @@ func setup(ctx context.Context, dir string) (*Config, error) {
 		cfg = &c
 	}
 
-	fmt.Printf("\n%s %s\n", bold("Arsip Chat"), dim("· persiapan"))
+	fmt.Printf("\n%s %s\n", bold("Kenangly"), dim("· persiapan"))
 	note("Data disimpan di %s", dir)
 
 	step(1, 3, "Chat")

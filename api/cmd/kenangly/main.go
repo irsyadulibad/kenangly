@@ -1,10 +1,10 @@
-// Command arsip-chat is the whole archive in one file: the first run asks a
+// Command kenangly is the whole chat archive in one file: the first run asks a
 // few questions (where the WhatsApp export is, a PIN, a port), imports the
 // chat and offers to start with the device; later runs just serve it.
 //
-//	arsip-chat                  set up if needed, then run
-//	arsip-chat import FILE      load a newer export
-//	arsip-chat service install  run in the background with systemd
+//	kenangly                  set up if needed, then run
+//	kenangly import FILE      load a newer export
+//	kenangly service install  run in the background with systemd
 package main
 
 import (
@@ -26,18 +26,18 @@ import (
 // version is set at build time: -ldflags "-X main.version=…".
 var version = "dev"
 
-const usage = `Arsip Chat · arsip chat WhatsApp dalam satu file
+const usage = `Kenangly · arsip chat WhatsApp kalian dalam satu file
 
 Pemakaian:
-  arsip-chat                    persiapan pertama kalau belum, lalu jalankan
-  arsip-chat setup              ulangi persiapan (impor ulang, PIN, port)
-  arsip-chat import <lokasi>    perbarui chat dari ekspor baru (.zip, folder, .txt)
-  arsip-chat pin                ganti atau hapus PIN
-  arsip-chat status             lihat pengaturan dan alamat
-  arsip-chat service install    jalan di latar belakang & saat perangkat menyala
-  arsip-chat service uninstall  hentikan dan hapus service
-  arsip-chat serve              jalankan server saja (dipakai oleh service)
-  arsip-chat version
+  kenangly                    persiapan pertama kalau belum, lalu jalankan
+  kenangly setup              ulangi persiapan (impor ulang, PIN, port)
+  kenangly import <lokasi>    perbarui chat dari ekspor baru (.zip, folder, .txt)
+  kenangly pin                ganti atau hapus PIN
+  kenangly status             lihat pengaturan dan alamat
+  kenangly service install    jalan di latar belakang & saat perangkat menyala
+  kenangly service uninstall  hentikan dan hapus service
+  kenangly serve              jalankan server saja (dipakai oleh service)
+  kenangly version
 
 Opsi semua perintah:
   --data <folder>   folder data (bawaan: %s)
@@ -112,7 +112,7 @@ func dispatch(ctx context.Context, cmd string, args []string) error {
 		return serve(ctx, dir, cfg, false)
 	case "import":
 		if len(rest) != 1 {
-			return errors.New("pemakaian: arsip-chat import <lokasi ekspor>")
+			return errors.New("pemakaian: kenangly import <lokasi ekspor>")
 		}
 		return runImport(ctx, dir, rest[0])
 	case "pin":
@@ -167,7 +167,7 @@ func runDefault(ctx context.Context, dir string) error {
 		return launch(ctx, dir, cfg)
 	}
 	if serviceActive() {
-		fmt.Printf("%s sudah berjalan di latar belakang.\n", bold("Arsip Chat"))
+		fmt.Printf("%s sudah berjalan di latar belakang.\n", bold("Kenangly"))
 		printURLs(cfg.port())
 		fmt.Println()
 		note("Perintah lain: %s help", appName)
@@ -212,7 +212,7 @@ func serve(ctx context.Context, dir string, cfg *Config, foreground bool) error 
 				log.Printf("%s %s listening on %s (data=%s, media=%v, web=%v, pin lock=%v)", appName, version, i.Addr, dir, i.Media, i.Web, i.PINLock)
 				return
 			}
-			fmt.Printf("\n%s berjalan.\n", bold("Arsip Chat"))
+			fmt.Printf("\n%s berjalan.\n", bold("Kenangly"))
 			printURLs(cfg.port())
 			fmt.Println()
 			note("Tekan Ctrl+C untuk berhenti.")
@@ -263,7 +263,7 @@ func runStatus(dir string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("%s %s\n", bold("Arsip Chat"), dim(version))
+	fmt.Printf("%s %s\n", bold("Kenangly"), dim(version))
 	row := func(k, v string) { fmt.Printf("  %-9s %s\n", k, v) }
 	row("Data", dir)
 	if db, err := sql.Open("sqlite", "file:"+dbPath(dir)+"?mode=ro"); err == nil {

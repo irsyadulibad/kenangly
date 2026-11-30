@@ -27,10 +27,10 @@ type Config struct {
 const (
 	defaultPort     = 8080
 	defaultSourceTZ = "Asia/Makassar"
-	appName         = "arsip-chat"
+	appName         = "kenangly"
 )
 
-// defaultDataDir: /var/lib/arsip-chat for root, else the user's data folder.
+// defaultDataDir: /var/lib/kenangly for root, else the user's data folder.
 func defaultDataDir() string {
 	if v := os.Getenv("CHAT_DATA_DIR"); v != "" {
 		return v

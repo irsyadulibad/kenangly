@@ -1,5 +1,5 @@
 // Package chatimport is the importer's public face: load a WhatsApp export
-// into SQLite and link its media. Used by chat-import and by arsip-chat's
+// into SQLite and link its media. Used by chat-import and by kenangly's
 // setup.
 package chatimport
 

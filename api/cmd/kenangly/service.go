@@ -149,7 +149,7 @@ func installService(dir string) error {
 func unitText(owner, bin, dir string) string {
 	return fmt.Sprintf(`# Made by %[1]s service install; changes are overwritten on the next one.
 [Unit]
-Description=Arsip Chat
+Description=Kenangly · arsip chat WhatsApp
 Wants=network-online.target
 After=network-online.target
 

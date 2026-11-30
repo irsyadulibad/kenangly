@@ -1,5 +1,5 @@
 // Package app runs the chat server: database, media, PIN lock and the
-// embedded web UI. Shared by chat-api (development) and arsip-chat.
+// embedded web UI. Shared by chat-api (development) and kenangly.
 package app
 
 import (
