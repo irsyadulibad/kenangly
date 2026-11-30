@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/pbkdf2"
 	"crypto/rand"
@@ -44,6 +45,57 @@ type pinLock struct {
 	mu       sync.Mutex
 	failures int
 	until    time.Time
+	// The desktop window's session: kept here, not in a cookie, since the
+	// window talks to the server in-process (see LocalHandler).
+	localUntil time.Time
+}
+
+type ctxKey int
+
+const localKey ctxKey = 0
+
+// LocalHandler is Handler for the desktop app's own window. Its PIN session
+// lives in memory instead of a cookie: there is one window, in the same
+// process, and webviews on custom schemes don't keep cookies reliably.
+func (s *Server) LocalHandler() http.Handler {
+	h := s.Handler()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), localKey, true)))
+	})
+}
+
+func isLocal(r *http.Request) bool { v, _ := r.Context().Value(localKey).(bool); return v }
+
+// LocalUnlocked: the desktop window may see the chat (no PIN, or unlocked).
+func (s *Server) LocalUnlocked() bool {
+	l := s.lock
+	if l == nil {
+		return true
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.localUntil.After(l.now())
+}
+
+// UnlockLocal opens the desktop window's session, as after a right PIN
+// (used right after the owner sets or changes the PIN there).
+func (s *Server) UnlockLocal() {
+	if l := s.lock; l != nil {
+		l.mu.Lock()
+		l.localUntil = l.now().Add(l.idle)
+		l.mu.Unlock()
+	}
+}
+
+// sessionFor checks the request's session: the window's in memory, anyone
+// else's in their cookie.
+func (l *pinLock) sessionFor(r *http.Request) (time.Time, bool) {
+	if !isLocal(r) {
+		return l.session(r)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.localUntil, l.localUntil.After(l.now())
 }
 
 // SetPIN turns the lock on. idle <= 0 uses 30 minutes.
@@ -153,12 +205,17 @@ func (s *Server) guard(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		exp, ok := l.session(r)
+		exp, ok := l.sessionFor(r)
 		if !ok {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "locked"})
 			return
 		}
-		if exp.Sub(l.now()) < l.idle-refreshMargin {
+		switch {
+		case isLocal(r):
+			l.mu.Lock()
+			l.localUntil = l.now().Add(l.idle)
+			l.mu.Unlock()
+		case exp.Sub(l.now()) < l.idle-refreshMargin:
 			l.setCookie(w, r)
 		}
 		next.ServeHTTP(w, r)
@@ -219,7 +276,7 @@ func (s *Server) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"enabled": false, "authenticated": true})
 		return
 	}
-	_, ok := l.session(r)
+	_, ok := l.sessionFor(r)
 	res := map[string]any{
 		"enabled":       true,
 		"authenticated": ok,
@@ -275,7 +332,11 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	l.failures, l.until = 0, time.Time{}
-	l.setCookie(w, r)
+	if isLocal(r) {
+		l.localUntil = now.Add(l.idle)
+	} else {
+		l.setCookie(w, r)
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -283,6 +344,11 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 //
 //	POST /api/auth/logout
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if l := s.lock; l != nil && isLocal(r) {
+		l.mu.Lock()
+		l.localUntil = time.Time{}
+		l.mu.Unlock()
+	}
 	clearCookie(w, r)
 	w.WriteHeader(http.StatusNoContent)
 }

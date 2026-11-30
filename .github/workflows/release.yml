@@ -1,5 +1,6 @@
 # Builds Kenangly for every platform and publishes the binaries on the
-# repository's Releases page.
+# repository's Releases page: the CLI/server (kenangly) and the desktop app
+# (Kenangly Desktop, Wails).
 #
 # Start a release by pushing a version tag:
 #   git tag v1.0.0 && git push origin v1.0.0
@@ -22,6 +23,12 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  BUN_VERSION: 1.4.0
+  # The desktop app's Linux build: GTK 3 + WebKitGTK 4.1, the widest-installed pair.
+  LINUX_DESKTOP_DEPS: libgtk-3-dev libwebkit2gtk-4.1-dev
+
 jobs:
   test:
     name: Test (${{ matrix.os }})
@@ -39,14 +46,22 @@ jobs:
           cache-dependency-path: |
             api/go.sum
             importer/go.sum
+            api/cmd/kenangly-desktop/go.sum
+
+      - name: Desktop build dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $LINUX_DESKTOP_DEPS
 
       - name: Go tests
-        run: go test ./api/... ./importer/...
+        shell: bash
+        run: |
+          go test ./api/... ./importer/...
+          go test -tags gtk3 ./api/cmd/kenangly-desktop/...
 
       - uses: oven-sh/setup-bun@v2
         if: runner.os == 'Linux'
         with:
-          bun-version: 1.4.0
+          bun-version: ${{ env.BUN_VERSION }}
 
       - name: Web lint and type check
         if: runner.os == 'Linux'
@@ -56,14 +71,12 @@ jobs:
           bun run lint
           bunx tsc -b
 
-  release:
-    name: Build and publish
+  # The Linux desktop app links GTK/WebKit (cgo), so it is built on Linux
+  # itself; 22.04's older glibc lets it run on more distributions.
+  desktop-linux:
+    name: Desktop app (Linux)
     needs: test
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write # create the release and upload the binaries
-    env:
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v5
 
@@ -73,10 +86,53 @@ jobs:
           cache-dependency-path: |
             api/go.sum
             importer/go.sum
+            api/cmd/kenangly-desktop/go.sum
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.0
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Build dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $LINUX_DESKTOP_DEPS
+
+      - name: Build the web app
+        working-directory: web
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+
+      - name: Build
+        run: |
+          mkdir -p dist
+          go build -tags gtk3 -trimpath -ldflags "-s -w -X main.version=${TAG}" \
+            -o dist/kenangly-desktop-linux-amd64 ./api/cmd/kenangly-desktop
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-linux
+          path: dist/
+          retention-days: 1
+
+  release:
+    name: Build and publish
+    needs: [test, desktop-linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the release and upload the binaries
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.work
+          cache-dependency-path: |
+            api/go.sum
+            importer/go.sum
+            api/cmd/kenangly-desktop/go.sum
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
 
       - name: Build the web app (embedded into the binaries)
         working-directory: web
@@ -85,7 +141,7 @@ jobs:
           bun run build
           test -f ../api/internal/webui/dist/index.html
 
-      - name: Build binaries
+      - name: Build the CLI
         env:
           CGO_ENABLED: "0"
         run: |
@@ -102,7 +158,30 @@ jobs:
           build linux   arm   kenangly-linux-armv7 7
           build windows amd64 kenangly-windows-amd64.exe
           build windows arm64 kenangly-windows-arm64.exe
-          cd dist && sha256sum kenangly-* > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - name: Build the Windows desktop app
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          set -euo pipefail
+          # Icon, manifest (DPI, common controls) and version info for the .exe.
+          num=$(echo "${TAG#v}" | grep -oE '^[0-9]+(\.[0-9]+){0,3}' || echo 0.0.0)
+          (cd api/cmd/kenangly-desktop && go run github.com/tc-hib/go-winres@v0.3.3 make \
+            --in winres/winres.json --arch amd64,arm64 --product-version "$num" --file-version "$num")
+          for arch in amd64 arm64; do
+            echo "building Kenangly-Desktop-windows-$arch.exe"
+            GOOS=windows GOARCH=$arch go build -trimpath \
+              -ldflags "-s -w -H windowsgui -X main.version=${TAG}" \
+              -o "dist/Kenangly-Desktop-windows-$arch.exe" ./api/cmd/kenangly-desktop
+          done
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-linux
+          path: dist/
+
+      - name: Checksums
+        run: cd dist && chmod +x kenangly-* && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
 
       - name: Smoke test
         run: |
@@ -117,22 +196,32 @@ jobs:
           cat > notes.md <<'EOF'
           ## Unduh
 
+          ### Aplikasi desktop: klik dua kali, tanpa terminal
+
+          | Perangkat | File |
+          |---|---|
+          | Windows 10/11 | `Kenangly-Desktop-windows-amd64.exe` |
+          | Windows di ARM | `Kenangly-Desktop-windows-arm64.exe` |
+          | Linux desktop (butuh `libwebkit2gtk-4.1`, biasanya sudah ada) | `kenangly-desktop-linux-amd64` |
+
+          Pilih file ekspor WhatsApp (.zip), tentukan kamu yang mana, pasang PIN, selesai.
+          Bisa juga dibuka dari HP di WiFi yang sama (Pengaturan → Buka dari HP).
+
+          ### CLI / server: untuk STB, Raspberry Pi, atau server
+
           | Perangkat | File |
           |---|---|
           | STB / Raspberry Pi / server ARM 64-bit (`uname -m` = `aarch64`) | `kenangly-linux-arm64` |
           | STB / Raspberry Pi ARM 32-bit (`armv7l`) | `kenangly-linux-armv7` |
           | PC / server Linux | `kenangly-linux-amd64` |
-          | Windows | `kenangly-windows-amd64.exe` |
-          | Windows di ARM | `kenangly-windows-arm64.exe` |
+          | Windows (terminal) | `kenangly-windows-amd64.exe`, `kenangly-windows-arm64.exe` |
 
-          **Linux:** salin file dan hasil ekspor WhatsApp (.zip) ke perangkat, lalu
+          Salin file dan hasil ekspor (.zip) ke perangkat, lalu
           `chmod +x kenangly-linux-arm64 && ./kenangly-linux-arm64`. Persiapan pertama
           menanyakan lokasi ekspor, PIN, host & port, lalu menawarkan jalan otomatis
           saat perangkat menyala.
 
-          **Windows:** klik dua kali file `.exe`, lalu ikuti pertanyaannya. Biarkan
-          jendelanya terbuka selama arsip dipakai.
-
+          Keduanya memakai folder data yang sama, jadi bisa dipakai bergantian di satu komputer.
           Cek keaslian file dengan `SHA256SUMS.txt`.
           EOF
           if gh release view "$TAG" >/dev/null 2>&1; then

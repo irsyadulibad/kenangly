@@ -3,29 +3,11 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
-	"syscall"
 
 	"golang.org/x/sys/windows"
 )
-
-func dirOwner(os.FileInfo) string { return "" }
-
-func isAddrInUse(err error) bool {
-	var e syscall.Errno
-	return errors.As(err, &e) && e == windows.WSAEADDRINUSE
-}
-
-// platformDataDir: %LOCALAPPDATA%\Kenangly.
-func platformDataDir() string {
-	if v := os.Getenv("LOCALAPPDATA"); v != "" {
-		return filepath.Join(v, "Kenangly")
-	}
-	return ""
-}
 
 // consoleColors turns on ANSI colors in the Windows console.
 func consoleColors() bool {

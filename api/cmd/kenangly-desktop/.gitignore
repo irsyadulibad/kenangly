@@ -1,0 +1,3 @@
+# Windows icon/manifest resources, made from winres/winres.json at release
+# time (see .github/workflows/release.yml)
+*.syso

@@ -157,3 +157,42 @@ func TestPINHash(t *testing.T) {
 		t.Errorf("with session: %d", rec.Code)
 	}
 }
+
+func TestLocalWindowSession(t *testing.T) {
+	s := New(newTestDB(t), nil, nil)
+	if err := s.SetPIN("246810", 0); err != nil {
+		t.Fatal(err)
+	}
+	win := &authClient{t: t, h: s.LocalHandler()}
+	net := &authClient{t: t, h: s.Handler()}
+
+	if rec := win.do("GET", "/api/health", ""); rec.Code != http.StatusUnauthorized || s.LocalUnlocked() {
+		t.Fatalf("window before login: %d", rec.Code)
+	}
+	if rec := win.do("POST", "/api/auth/login", `{"pin":"246810"}`); rec.Code != http.StatusNoContent || win.cookie != nil {
+		t.Fatalf("window login: %d, cookie %v (want none)", rec.Code, win.cookie)
+	}
+	if rec := win.do("GET", "/api/health", ""); rec.Code != http.StatusOK || !s.LocalUnlocked() {
+		t.Fatalf("window after login: %d", rec.Code)
+	}
+	// The window's session doesn't unlock anyone on the network.
+	if rec := net.do("GET", "/api/health", ""); rec.Code != http.StatusUnauthorized {
+		t.Errorf("network while window unlocked: %d", rec.Code)
+	}
+	win.do("POST", "/api/auth/logout", "")
+	if rec := win.do("GET", "/api/health", ""); rec.Code != http.StatusUnauthorized || s.LocalUnlocked() {
+		t.Errorf("window after lock: %d", rec.Code)
+	}
+}
+
+func TestUnknownAPIPathIs404(t *testing.T) {
+	h := newTestServer(t, 2)
+	for _, p := range []string{"/api/desktop/state", "/api/nope"} {
+		req := httptest.NewRequest("GET", p, nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound || !strings.Contains(rec.Header().Get("Content-Type"), "json") {
+			t.Errorf("%s: %d %s", p, rec.Code, rec.Header().Get("Content-Type"))
+		}
+	}
+}

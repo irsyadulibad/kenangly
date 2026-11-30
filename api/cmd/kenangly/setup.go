@@ -1,17 +1,13 @@
 package main
 
 import (
-	"archive/zip"
 	"context"
-	"errors"
 	"fmt"
-	"io"
-	"net"
 	"os"
-	"path/filepath"
 	"strconv"
 	"time"
 
+	"github.com/irsyadulibad/kenangly/api/internal/archive"
 	"github.com/irsyadulibad/kenangly/api/internal/server"
 	"github.com/irsyadulibad/kenangly/importer/chatimport"
 )
@@ -23,15 +19,15 @@ var zones = []struct{ label, tz string }{
 }
 
 // setup asks everything the first run needs and saves the config.
-func setup(ctx context.Context, dir string) (*Config, error) {
+func setup(ctx context.Context, dir string) (*archive.Config, error) {
 	if !interactive() {
 		return nil, errNoTTY
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	prev, _ := loadConfig(dir)
-	cfg := &Config{Addr: joinAddr("", defaultPort), SourceTZ: defaultSourceTZ}
+	prev, _ := archive.LoadConfig(dir)
+	cfg := &archive.Config{Addr: archive.JoinAddr("", archive.DefaultPort), SourceTZ: archive.DefaultSourceTZ}
 	if prev != nil {
 		c := *prev
 		cfg = &c
@@ -61,7 +57,7 @@ func setup(ctx context.Context, dir string) (*Config, error) {
 			if in == "" {
 				continue
 			}
-			src, err := resolveSource(in)
+			src, err := archive.ResolveSource(in)
 			if err == nil {
 				err = loadChat(ctx, dir, cfg, src, true)
 			}
@@ -87,22 +83,11 @@ func setup(ctx context.Context, dir string) (*Config, error) {
 		return nil, err
 	}
 
-	if err := saveConfig(dir, cfg); err != nil {
+	if err := archive.SaveConfig(dir, cfg); err != nil {
 		return nil, err
 	}
 	ok("Pengaturan tersimpan")
 	return cfg, nil
-}
-
-// addrFree tries to listen on addr. inUse tells a busy port apart from an
-// address this device doesn't have.
-func addrFree(addr string) (free, inUse bool) {
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		return false, isAddrInUse(err)
-	}
-	ln.Close()
-	return true, false
 }
 
 // checkAddr says why addr can't be used, or "" when it can. current is the
@@ -111,43 +96,16 @@ func checkAddr(addr, current string) string {
 	if addr == current && serviceActive() {
 		return ""
 	}
-	free, inUse := addrFree(addr)
-	switch {
-	case free:
-		return ""
-	case inUse:
-		_, p := splitAddr(addr)
-		return fmt.Sprintf("Port %d sedang dipakai program lain", p)
-	}
-	h, _ := splitAddr(addr)
-	return fmt.Sprintf("Alamat %s bukan milik perangkat ini", h)
-}
-
-// hostIsLocal: the address belongs to one of this device's interfaces.
-func hostIsLocal(host string) bool {
-	ip := net.ParseIP(host)
-	if ip == nil {
-		return false
-	}
-	if ip.IsLoopback() || ip.IsUnspecified() {
-		return true
-	}
-	addrs, _ := net.InterfaceAddrs()
-	for _, a := range addrs {
-		if n, ok := a.(*net.IPNet); ok && n.IP.Equal(ip) {
-			return true
-		}
-	}
-	return false
+	return archive.CheckAddr(addr)
 }
 
 // askAddress asks where the archive listens: every network, this device
 // only (behind tailscale serve or a reverse proxy), or one address.
-func askAddress(cfg *Config, current string) error {
-	host := cfg.host()
+func askAddress(cfg *archive.Config, current string) error {
+	host := cfg.Host()
 	def := 0
 	switch {
-	case isLoopback(host):
+	case archive.IsLoopback(host):
 		def = 1
 	case host != "":
 		def = 2
@@ -168,27 +126,27 @@ func askAddress(cfg *Config, current string) error {
 			host = "127.0.0.1"
 		case 2:
 			ipDef := host
-			if isLoopback(ipDef) {
+			if archive.IsLoopback(ipDef) {
 				ipDef = ""
 			}
 			in, err := ask("Alamat IP", ipDef)
 			if err != nil {
 				return err
 			}
-			ip, err := normalizeHost(in)
+			ip, err := archive.NormalizeHost(in)
 			if err != nil || ip == "" {
 				warn("Masukkan alamat IP perangkat ini, contoh 192.168.1.20")
 				def = 2
 				continue
 			}
-			if !hostIsLocal(ip) {
+			if !archive.HostIsLocal(ip) {
 				warn("Alamat %s bukan milik perangkat ini", ip)
 				def = 2
 				continue
 			}
 			host = ip
 		}
-		s, err := ask("Port", strconv.Itoa(cfg.port()))
+		s, err := ask("Port", strconv.Itoa(cfg.Port()))
 		if err != nil {
 			return err
 		}
@@ -198,7 +156,7 @@ func askAddress(cfg *Config, current string) error {
 			def = i
 			continue
 		}
-		addr := joinAddr(host, p)
+		addr := archive.JoinAddr(host, p)
 		if why := checkAddr(addr, current); why != "" {
 			warn("%s", why)
 			def = i
@@ -210,7 +168,7 @@ func askAddress(cfg *Config, current string) error {
 }
 
 // setupPIN asks for a new PIN, or whether to change the current one.
-func setupPIN(cfg *Config) error {
+func setupPIN(cfg *archive.Config) error {
 	if cfg.PIN != nil {
 		change, err := confirm("PIN sudah terpasang. Ganti atau hapus?", false)
 		if err != nil || !change {
@@ -226,7 +184,7 @@ func setupPIN(cfg *Config) error {
 	return askNewPIN(cfg, false)
 }
 
-func askNewPIN(cfg *Config, canRemove bool) error {
+func askNewPIN(cfg *archive.Config, canRemove bool) error {
 	label := "PIN baru (4–64 karakter; angka saja = tombol angka)"
 	if canRemove {
 		note("Kosongkan untuk menghapus PIN.")
@@ -261,132 +219,112 @@ func askNewPIN(cfg *Config, canRemove bool) error {
 		if cfg.LockAfter == "" {
 			cfg.LockAfter = "30m"
 		}
-		ok("PIN terpasang · terkunci lagi setelah %s tidak dipakai", humanDuration(cfg.lockAfter()))
+		ok("PIN terpasang · terkunci lagi setelah %s tidak dipakai", humanDuration(cfg.LockAfterDuration()))
 		return nil
 	}
 }
 
-// loadChat brings the chat from src into dir and updates cfg. With askMeta,
-// who exported the chat and from which timezone are asked; otherwise cfg's
+// loadChat brings the chat from src into dir and updates cfg, printing each
+// step. With askMeta, who exported the chat, which sender is you and the
+// timezone are asked (the media folder, for a chat.db); otherwise cfg's
 // values are kept.
-func loadChat(ctx context.Context, dir string, cfg *Config, src source, askMeta bool) error {
-	db := dbPath(dir)
-	if src.kind == "db" {
-		start := time.Now()
-		n, err := copyDB(src.path, db)
-		if err != nil {
-			return err
-		}
-		ok("%s pesan disalin (%s)", num(n), since(start))
+func loadChat(ctx context.Context, dir string, cfg *archive.Config, src archive.Source, askMeta bool) error {
+	if src.Kind == "db" {
 		if askMeta {
-			for {
-				m, err := ask("Folder media (kosongkan kalau tidak ada)", cfg.Media)
-				if err != nil {
-					return err
-				}
-				if m == "" {
-					cfg.Media = ""
-					break
-				}
-				m = expandPath(m)
-				if st, err := os.Stat(m); err != nil || !st.IsDir() {
-					warn("%s bukan folder", m)
-					continue
-				}
-				cfg.Media = m
-				break
+			if err := askMediaDir(cfg); err != nil {
+				return err
 			}
 		}
-		return linkMedia(ctx, db, cfg)
-	}
-
-	senders, err := exportSenders(src)
-	if err != nil {
-		return err
-	}
-	if len(senders) == 0 {
-		return errors.New("isi file tidak dikenali sebagai ekspor chat WhatsApp")
-	}
-	total := 0
-	for _, s := range senders {
-		total += s.N
-	}
-	ok("Ekspor terbaca: %s pesan dari %d orang", num(total), len(senders))
-
-	if askMeta || cfg.Exporter == "" {
-		if err := askExportMeta(cfg, senders, askMeta); err != nil {
-			return err
-		}
-	}
-	loc, err := time.LoadLocation(cfg.SourceTZ)
-	if err != nil {
-		return fmt.Errorf("zona waktu %q: %w", cfg.SourceTZ, err)
-	}
-
-	txt := src.txt
-	switch src.kind {
-	case "zip":
-		dest := mediaDir(dir)
-		start := time.Now()
-		bar := newProgressBar("Membuka zip")
-		n, err := extractZip(src.path, dest, bar.update)
-		bar.done()
+	} else {
+		senders, err := src.Senders()
 		if err != nil {
 			return err
 		}
-		ok("Zip dibuka: %s file baru (%s)", num(n), since(start))
-		txt = filepath.Join(dest, src.txt)
-		cfg.Media = dest
-	case "dir", "txt":
-		if src.media != "" {
-			cfg.Media = src.media
+		total := 0
+		for _, s := range senders {
+			total += s.N
+		}
+		ok("Ekspor terbaca: %s pesan dari %d orang", num(total), len(senders))
+		if askMeta || cfg.Exporter == "" {
+			if err := askExportMeta(cfg, senders, askMeta); err != nil {
+				return err
+			}
 		}
 	}
 
-	progress("Mengimpor pesan…")
-	start := time.Now()
-	res, err := chatimport.Import(ctx, txt, db, chatimport.Options{Exporter: cfg.Exporter, Location: loc})
-	endProgress()
+	var bar *progressBar
+	err := archive.LoadChat(ctx, dir, cfg, src, archive.Progress{
+		Start: func(s archive.Stage) {
+			switch s {
+			case archive.StageCopy:
+				progress("Menyalin database…")
+			case archive.StageUnzip:
+				bar = newProgressBar("Membuka zip")
+			case archive.StageImport:
+				progress("Mengimpor pesan…")
+			case archive.StageLink:
+				progress("Menautkan media…")
+			}
+		},
+		Bytes: func(done, total int64) { bar.update(done, total) },
+		Done: func(s archive.Stage, r archive.StageResult) {
+			if s == archive.StageUnzip {
+				bar.done()
+			} else {
+				endProgress()
+			}
+			switch s {
+			case archive.StageCopy:
+				ok("%s pesan disalin (%s)", num(r.N), took(r.Took))
+			case archive.StageUnzip:
+				ok("Zip dibuka: %s file baru (%s)", num(r.N), took(r.Took))
+			case archive.StageImport:
+				ok("%s pesan diimpor (%s)", num(r.N), took(r.Took))
+			case archive.StageLink:
+				ok("%s file media tertaut (%s)", num(r.N), took(r.Took))
+				if r.Missing > 0 {
+					note("%s lampiran tidak ada filenya di %s", num(r.Missing), cfg.Media)
+				}
+			}
+		},
+	})
 	if err != nil {
+		if bar != nil {
+			bar.done()
+		}
+		endProgress()
 		return err
 	}
-	ok("%s pesan diimpor (%s)", num(res.Total), since(start))
-	return linkMedia(ctx, db, cfg)
+	if cfg.Media == "" {
+		note("Tanpa media: foto, video dan voice note tidak akan tampil")
+	}
+	return nil
 }
 
-func exportSenders(src source) ([]chatimport.Count, error) {
-	if src.kind != "zip" {
-		f, err := os.Open(src.txt)
+// askMediaDir asks where the media of a copied chat.db is.
+func askMediaDir(cfg *archive.Config) error {
+	for {
+		m, err := ask("Folder media (kosongkan kalau tidak ada)", cfg.Media)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		defer f.Close()
-		return chatimport.Senders(f)
-	}
-	z, err := zip.OpenReader(src.path)
-	if err != nil {
-		return nil, err
-	}
-	defer z.Close()
-	var r io.ReadCloser
-	for _, f := range z.File {
-		if f.Name == src.txt {
-			if r, err = f.Open(); err != nil {
-				return nil, err
-			}
-			break
+		if m == "" {
+			cfg.Media = ""
+			return nil
 		}
+		m = archive.ExpandPath(m)
+		if st, err := os.Stat(m); err != nil || !st.IsDir() {
+			warn("%s bukan folder", m)
+			continue
+		}
+		cfg.Media = m
+		return nil
 	}
-	if r == nil {
-		return nil, fmt.Errorf("%s tidak ada di zip", src.txt)
-	}
-	defer r.Close()
-	return chatimport.Senders(r)
 }
 
 // askExportMeta picks the exporter (whose phone the export came from) and
 // that phone's timezone. Without a terminal it takes the defaults.
-func askExportMeta(cfg *Config, senders []chatimport.Count, interactiveOK bool) error {
+func askExportMeta(cfg *archive.Config, senders []chatimport.Count, interactiveOK bool) error {
 	def := 0
 	for i, s := range senders {
 		if s.Name == cfg.Exporter {
@@ -453,25 +391,6 @@ func askExportMeta(cfg *Config, senders []chatimport.Count, interactiveOK bool) 
 	}
 }
 
-func linkMedia(ctx context.Context, db string, cfg *Config) error {
-	if cfg.Media == "" {
-		note("Tanpa media: foto, video dan voice note tidak akan tampil")
-		return nil
-	}
-	progress("Menautkan media…")
-	start := time.Now()
-	res, err := chatimport.LinkMedia(ctx, db, cfg.Media, false)
-	endProgress()
-	if err != nil {
-		return err
-	}
-	ok("%s file media tertaut (%s)", num(res.Linked), since(start))
-	if res.Missing > 0 {
-		note("%s lampiran tidak ada filenya di %s", num(res.Missing), cfg.Media)
-	}
-	return nil
-}
-
 // humanDuration: "30 menit", "1 jam 30 menit".
 func humanDuration(d time.Duration) string {
 	if d <= 0 {
@@ -487,8 +406,7 @@ func humanDuration(d time.Duration) string {
 	return fmt.Sprintf("%d jam %d menit", h, m)
 }
 
-func since(t time.Time) string {
-	d := time.Since(t)
+func took(d time.Duration) string {
 	if d < time.Second {
 		return fmt.Sprintf("%d md", d.Milliseconds())
 	}
