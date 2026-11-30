@@ -21,6 +21,7 @@ import (
 	_ "time/tzdata" // timezones without system zoneinfo (small devices)
 
 	"github.com/irsyadulibad/kenangly/api/internal/app"
+	"github.com/irsyadulibad/kenangly/api/internal/archive"
 )
 
 // version is set at build time: -ldflags "-X main.version=…".
@@ -54,7 +55,7 @@ func main() {
 		return
 	}
 	if errors.Is(err, errNoTTY) {
-		err = fmt.Errorf("belum dipersiapkan. Jalankan `%s` langsung di terminal untuk persiapan pertama", appName)
+		err = fmt.Errorf("belum dipersiapkan. Jalankan `%s` langsung di terminal untuk persiapan pertama", archive.AppName)
 	}
 	if err != nil && ctx.Err() == nil {
 		fmt.Fprintf(os.Stderr, "%s %v\n", red("galat:"), err)
@@ -66,10 +67,10 @@ func main() {
 func dispatch(ctx context.Context, cmd string, args []string) error {
 	switch cmd {
 	case "help", "-h", "--help":
-		fmt.Printf(usage, defaultDataDir())
+		fmt.Printf(usage, archive.DefaultDataDir())
 		return nil
 	case "version", "--version":
-		fmt.Println(appName, version)
+		fmt.Println(archive.AppName, version)
 		return nil
 	case "address":
 		return runAddress(args)
@@ -120,7 +121,7 @@ func dispatch(ctx context.Context, cmd string, args []string) error {
 	case "status":
 		return runStatus(dir)
 	}
-	return fmt.Errorf("perintah tidak dikenal: %s (lihat `%s help`)", cmd, appName)
+	return fmt.Errorf("perintah tidak dikenal: %s (lihat `%s help`)", cmd, archive.AppName)
 }
 
 // splitCommand takes out the command word, wherever it is: "--data X
@@ -142,8 +143,8 @@ func splitCommand(args []string) (string, []string) {
 // flags parses --data (anywhere) and returns the remaining arguments.
 func flags(name string, args []string) (string, []string, error) {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
-	data := fs.String("data", defaultDataDir(), "folder data")
-	fs.Usage = func() { fmt.Printf(usage, defaultDataDir()) }
+	data := fs.String("data", archive.DefaultDataDir(), "folder data")
+	fs.Usage = func() { fmt.Printf(usage, archive.DefaultDataDir()) }
 	var rest []string
 	for {
 		if err := fs.Parse(args); err != nil {
@@ -155,11 +156,11 @@ func flags(name string, args []string) (string, []string, error) {
 		rest = append(rest, fs.Arg(0))
 		args = fs.Args()[1:]
 	}
-	return expandPath(*data), rest, nil
+	return archive.ExpandPath(*data), rest, nil
 }
 
-func needConfig(dir string) (*Config, error) {
-	cfg, err := loadConfig(dir)
+func needConfig(dir string) (*archive.Config, error) {
+	cfg, err := archive.LoadConfig(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +173,7 @@ func needConfig(dir string) (*Config, error) {
 // runDefault: set up on the first run; afterwards serve, or say where it
 // already runs.
 func runDefault(ctx context.Context, dir string) error {
-	cfg, err := loadConfig(dir)
+	cfg, err := archive.LoadConfig(dir)
 	if err != nil {
 		return err
 	}
@@ -186,7 +187,7 @@ func runDefault(ctx context.Context, dir string) error {
 		fmt.Printf("%s sudah berjalan di latar belakang.\n", bold("Kenangly"))
 		printURLs(cfg.Addr)
 		fmt.Println()
-		note("Perintah lain: %s help", appName)
+		note("Perintah lain: %s help", archive.AppName)
 		return nil
 	}
 	return serve(ctx, dir, cfg, true)
@@ -194,7 +195,7 @@ func runDefault(ctx context.Context, dir string) error {
 
 // launch starts the freshly set up archive: as a service when the device
 // has systemd and the user wants it, else right here.
-func launch(ctx context.Context, dir string, cfg *Config) error {
+func launch(ctx context.Context, dir string, cfg *archive.Config) error {
 	if hasSystemd() {
 		if serviceInstalled() {
 			restartIfRunning()
@@ -216,17 +217,17 @@ func launch(ctx context.Context, dir string, cfg *Config) error {
 	return serve(ctx, dir, cfg, true)
 }
 
-func serve(ctx context.Context, dir string, cfg *Config, foreground bool) error {
+func serve(ctx context.Context, dir string, cfg *archive.Config, foreground bool) error {
 	return app.Serve(ctx, app.Options{
-		DB:        dbPath(dir),
+		DB:        archive.DBPath(dir),
 		Media:     cfg.Media,
 		Addr:      cfg.Addr,
 		PINHash:   cfg.PIN,
-		LockAfter: cfg.lockAfter(),
+		LockAfter: cfg.LockAfterDuration(),
 		Me:        cfg.Me,
 		Ready: func(i app.Info) {
 			if !foreground {
-				log.Printf("%s %s listening on %s (data=%s, media=%v, web=%v, pin lock=%v)", appName, version, i.Addr, dir, i.Media, i.Web, i.PINLock)
+				log.Printf("%s %s listening on %s (data=%s, media=%v, web=%v, pin lock=%v)", archive.AppName, version, i.Addr, dir, i.Media, i.Web, i.PINLock)
 				return
 			}
 			fmt.Printf("\n%s berjalan.\n", bold("Kenangly"))
@@ -243,14 +244,14 @@ func runImport(ctx context.Context, dir, path string) error {
 	if err != nil {
 		return err
 	}
-	src, err := resolveSource(path)
+	src, err := archive.ResolveSource(path)
 	if err != nil {
 		return err
 	}
 	if err := loadChat(ctx, dir, cfg, src, false); err != nil {
 		return err
 	}
-	if err := saveConfig(dir, cfg); err != nil {
+	if err := archive.SaveConfig(dir, cfg); err != nil {
 		return err
 	}
 	restartIfRunning()
@@ -261,7 +262,7 @@ func runImport(ctx context.Context, dir, path string) error {
 // asking.
 func runAddress(args []string) error {
 	fs := flag.NewFlagSet("address", flag.ContinueOnError)
-	data := fs.String("data", defaultDataDir(), "folder data")
+	data := fs.String("data", archive.DefaultDataDir(), "folder data")
 	hostFlag := fs.String("host", "", `alamat IP; "0.0.0.0" untuk semua jaringan, "127.0.0.1" hanya perangkat ini`)
 	portFlag := fs.Int("port", 0, "port")
 	if err := fs.Parse(args); err != nil {
@@ -270,16 +271,16 @@ func runAddress(args []string) error {
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
 
-	dir := expandPath(*data)
+	dir := archive.ExpandPath(*data)
 	cfg, err := needConfig(dir)
 	if err != nil {
 		return err
 	}
 	current := cfg.Addr
 	if set["host"] || set["port"] {
-		host, port := splitAddr(cfg.Addr)
+		host, port := archive.SplitAddr(cfg.Addr)
 		if set["host"] {
-			if host, err = normalizeHost(*hostFlag); err != nil {
+			if host, err = archive.NormalizeHost(*hostFlag); err != nil {
 				return err
 			}
 		}
@@ -289,7 +290,7 @@ func runAddress(args []string) error {
 			}
 			port = *portFlag
 		}
-		addr := joinAddr(host, port)
+		addr := archive.JoinAddr(host, port)
 		if why := checkAddr(addr, current); why != "" {
 			return errors.New(why)
 		}
@@ -302,10 +303,10 @@ func runAddress(args []string) error {
 			return err
 		}
 	}
-	if err := saveConfig(dir, cfg); err != nil {
+	if err := archive.SaveConfig(dir, cfg); err != nil {
 		return err
 	}
-	ok("Alamat disimpan: %s", describeAddr(cfg.Addr))
+	ok("Alamat disimpan: %s", archive.DescribeAddr(cfg.Addr))
 	restartIfRunning()
 	printURLs(cfg.Addr)
 	return nil
@@ -322,7 +323,7 @@ func runPIN(dir string) error {
 	if err := askNewPIN(cfg, cfg.PIN != nil); err != nil {
 		return err
 	}
-	if err := saveConfig(dir, cfg); err != nil {
+	if err := archive.SaveConfig(dir, cfg); err != nil {
 		return err
 	}
 	restartIfRunning()
@@ -337,9 +338,9 @@ func runStatus(dir string) error {
 	fmt.Printf("%s %s\n", bold("Kenangly"), dim(version))
 	row := func(k, v string) { fmt.Printf("  %-9s %s\n", k, v) }
 	row("Data", dir)
-	row("Config", configPath(dir)+dim(" · PIN hanya disimpan sebagai hash"))
-	row("Alamat", describeAddr(cfg.Addr))
-	if db, err := sql.Open("sqlite", "file:"+dbPath(dir)+"?mode=ro"); err == nil {
+	row("Config", archive.ConfigPath(dir)+dim(" · PIN hanya disimpan sebagai hash"))
+	row("Alamat", archive.DescribeAddr(cfg.Addr))
+	if db, err := sql.Open("sqlite", "file:"+archive.DBPath(dir)+"?mode=ro"); err == nil {
 		var n int
 		var last sql.NullString
 		if db.QueryRow(`SELECT count(*), max(sent_at) FROM messages`).Scan(&n, &last) == nil {
@@ -352,13 +353,13 @@ func runStatus(dir string) error {
 		db.Close()
 	}
 	row("Media", map[bool]string{true: cfg.Media, false: dim("tidak ada")}[cfg.Media != ""])
-	row("PIN", map[bool]string{true: "aktif" + dim(" · kunci lagi setelah "+humanDuration(cfg.lockAfter())), false: dim("tidak dipakai")}[cfg.PIN != nil])
+	row("PIN", map[bool]string{true: "aktif" + dim(" · kunci lagi setelah "+humanDuration(cfg.LockAfterDuration())), false: dim("tidak dipakai")}[cfg.PIN != nil])
 	svc := dim("tidak terpasang")
 	switch {
 	case serviceActive():
 		svc = green("berjalan")
 	case serviceInstalled():
-		svc = red("terpasang tapi tidak berjalan") + dim(" · journalctl -u "+appName)
+		svc = red("terpasang tapi tidak berjalan") + dim(" · journalctl -u "+archive.AppName)
 	}
 	row("Service", svc)
 	printURLs(cfg.Addr)

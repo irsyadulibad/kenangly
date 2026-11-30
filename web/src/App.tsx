@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChatView } from './components/ChatView'
 import { GalleryPage } from './components/gallery/GalleryPage'
 import { MemoriesPage } from './components/memories/MemoriesPage'
@@ -9,8 +9,11 @@ import { StarredPage } from './components/starred/StarredPage'
 import { WordsPage } from './components/words/WordsPage'
 import { MomentsPage } from './components/moments/MomentsPage'
 import { LockScreen } from './components/LockScreen'
+import { DesktopSetup } from './components/desktop/DesktopSetup'
+import { SharePanel } from './components/desktop/SharePanel'
 import { TimeZoneProvider } from './components/TimeZoneProvider'
 import { api, LOCKED_EVENT, type AuthStatus } from './lib/api'
+import { DesktopContext, desktopState, type DesktopState } from './lib/desktop'
 import type { Health } from './lib/types'
 
 const POV_KEY = 'personal-chat:pov'
@@ -64,8 +67,26 @@ function App() {
   // A request was refused mid-use; its view may show an error, so it remounts on unlock.
   const refused = useRef(false)
   const [generation, setGeneration] = useState(0)
+  // The desktop app: undefined while asking, null in a browser.
+  const [desk, setDesk] = useState<DesktopState | null | undefined>(undefined)
+  const [deskView, setDeskView] = useState<'update' | 'share' | null>(null)
+  // The archive exists (always, outside the desktop app before setup).
+  const archiveReady = desk !== undefined && (desk === null || desk.configured)
 
   useEffect(() => {
+    void desktopState().then(setDesk)
+  }, [])
+
+  const deskContext = useMemo(
+    () =>
+      desk
+        ? { state: desk, setState: setDesk, openUpdate: () => setDeskView('update'), openShare: () => setDeskView('share') }
+        : null,
+    [desk],
+  )
+
+  useEffect(() => {
+    if (!archiveReady) return
     api
       .authStatus()
       .then((st) => {
@@ -73,7 +94,7 @@ function App() {
         setLocked(st.enabled && !st.authenticated)
       })
       .catch((e: Error) => setError(e.message))
-  }, [])
+  }, [archiveReady])
 
   useEffect(() => {
     const onLocked = () => {
@@ -209,13 +230,15 @@ function App() {
 
   const nameOf = useCallback((original: string) => names[original]?.trim() || original, [names])
 
+  if (desk === undefined) return <div className="chat-status">Memuat…</div>
+  if (desk && !desk.configured) return <DesktopSetup mode="setup" dataDir={desk.dataDir} onDone={() => location.reload()} />
   if (error) return <div className="chat-status">API tidak bisa dihubungi: {error}</div>
   const lockScreen = auth && locked && <LockScreen digits={auth.digits ?? 0} retryAfter={auth.retryAfter} onUnlocked={unlock} />
   if (!health || !me) return lockScreen || <div className="chat-status">Memuat…</div>
 
   return (
-    <>
-      <div key={generation} className="app" inert={locked} aria-hidden={locked || undefined}>
+    <DesktopContext.Provider value={deskContext}>
+      <div key={generation} className="app" inert={locked || deskView != null} aria-hidden={locked || undefined}>
         <TimeZoneProvider>
           <ChatView
             me={me}
@@ -270,8 +293,12 @@ function App() {
           )}
         </TimeZoneProvider>
       </div>
+      {desk && !locked && deskView === 'update' && (
+        <DesktopSetup mode="update" dataDir={desk.dataDir} onDone={() => location.reload()} onCancel={() => setDeskView(null)} />
+      )}
+      {desk && !locked && deskView === 'share' && <SharePanel state={desk} onState={setDesk} onClose={() => setDeskView(null)} />}
       {lockScreen}
-    </>
+    </DesktopContext.Provider>
   )
 }
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useDesktop } from '../lib/desktop'
 import { nowIso } from '../lib/format'
 import { timeZoneOptions, useTimeZone, type TimeZoneChoice } from '../lib/timezone'
 import { Icon } from './Icon'
@@ -39,6 +40,7 @@ export function SettingsMenu({ me, participants, onChangeMe, names, nameOf, onCh
   const [now, setNow] = useState(nowIso)
   const ref = useRef<HTMLDivElement>(null)
   const { choice, setChoice } = useTimeZone()
+  const desktop = useDesktop()
 
   useEffect(() => {
     if (!open) return
@@ -161,6 +163,40 @@ export function SettingsMenu({ me, participants, onChangeMe, names, nameOf, onCh
               ))}
             </div>
           </section>
+
+          {desktop && (
+            <section className="settings__section settings__section--actions">
+              <h3 className="settings__label">Aplikasi desktop</h3>
+              <button
+                type="button"
+                className="settings__lock"
+                onClick={() => {
+                  setOpen(false)
+                  desktop.openShare()
+                }}
+              >
+                <Icon name="phone" size={18} />
+                <span>
+                  Buka dari HP
+                  <small>{desktop.state.share.on ? `Aktif · port ${desktop.state.share.port}` : desktop.state.hasPin ? 'Mati' : 'Mati · PIN belum dipasang'}</small>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="settings__lock"
+                onClick={() => {
+                  setOpen(false)
+                  desktop.openUpdate()
+                }}
+              >
+                <Icon name="refresh" size={18} />
+                <span>
+                  Perbarui chat
+                  <small>Impor hasil ekspor yang lebih baru</small>
+                </span>
+              </button>
+            </section>
+          )}
 
           {onLock && (
             <section className="settings__section">

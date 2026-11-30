@@ -57,6 +57,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/music/search", s.handleMusicSearch)
 	mux.HandleFunc("GET /api/music/{id}/audio", s.handleMusicAudio)
 	mux.HandleFunc("GET /media/{id}", s.handleMedia)
+	// Unknown API paths are a 404, not the web app's index.html.
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, http.StatusNotFound, errors.New("not found"))
+	})
 	if s.web != nil {
 		mux.Handle("/", spa(s.web))
 	}
@@ -128,6 +132,10 @@ func init() {
 // spa serves static files and falls back to index.html for client routes.
 // Hashed build assets are cached for good; the page, manifest and service
 // worker are revalidated so updates show up.
+// SPA serves the built web app: files as they are, any other path as
+// index.html so client-side routes load.
+func SPA(web fs.FS) http.Handler { return spa(web) }
+
 func spa(web fs.FS) http.Handler {
 	files := http.FileServerFS(web)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

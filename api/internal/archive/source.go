@@ -1,4 +1,4 @@
-package main
+package archive
 
 import (
 	"archive/zip"
@@ -16,19 +16,20 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// source is where the chat comes from: a WhatsApp export (zip, folder or
+// Source is where the chat comes from: a WhatsApp export (zip, folder or
 // .txt) or a chat.db already made elsewhere.
-type source struct {
-	kind  string // "zip", "dir", "txt" or "db"
-	path  string // absolute
-	txt   string // the export text (dir, txt); for zip, its name inside
-	media string // media root (dir, txt with media next to it)
+type Source struct {
+	Kind  string // "zip", "dir", "txt" or "db"
+	Path  string // absolute
+	Txt   string // the export text (dir, txt); for zip, its name inside
+	Media string // media root (dir, txt with media next to it)
 }
 
 // whatsAppMedia matches the file names WhatsApp gives attachments.
 var whatsAppMedia = regexp.MustCompile(`^(IMG|VID|PTT|AUD|STK|DOC|PTV)-\d{8}-WA\d+`)
 
-func expandPath(p string) string {
+// ExpandPath tidies a typed or dropped path: quotes, ~, relative.
+func ExpandPath(p string) string {
 	p = strings.TrimSpace(p)
 	p = strings.Trim(p, `"'`)
 	if p == "~" || strings.HasPrefix(p, "~/") {
@@ -42,37 +43,38 @@ func expandPath(p string) string {
 	return p
 }
 
-func resolveSource(input string) (source, error) {
-	p := expandPath(input)
+// ResolveSource works out what kind of export a path is.
+func ResolveSource(input string) (Source, error) {
+	p := ExpandPath(input)
 	st, err := os.Stat(p)
 	if err != nil {
-		return source{}, fmt.Errorf("%s tidak ditemukan", p)
+		return Source{}, fmt.Errorf("%s tidak ditemukan", p)
 	}
 	if st.IsDir() {
 		txt, err := pickTxt(p)
 		if err != nil {
-			return source{}, err
+			return Source{}, err
 		}
-		return source{kind: "dir", path: p, txt: txt, media: p}, nil
+		return Source{Kind: "dir", Path: p, Txt: txt, Media: p}, nil
 	}
 	switch strings.ToLower(filepath.Ext(p)) {
 	case ".zip":
 		name, err := zipTxt(p)
 		if err != nil {
-			return source{}, err
+			return Source{}, err
 		}
-		return source{kind: "zip", path: p, txt: name}, nil
+		return Source{Kind: "zip", Path: p, Txt: name}, nil
 	case ".txt":
-		s := source{kind: "txt", path: p, txt: p}
+		s := Source{Kind: "txt", Path: p, Txt: p}
 		if hasWhatsAppMedia(filepath.Dir(p)) {
-			s.media = filepath.Dir(p)
+			s.Media = filepath.Dir(p)
 		}
 		return s, nil
 	}
 	if isSQLite(p) {
-		return source{kind: "db", path: p}, nil
+		return Source{Kind: "db", Path: p}, nil
 	}
-	return source{}, errors.New("bukan .zip, folder, .txt ekspor WhatsApp, atau chat.db")
+	return Source{}, errors.New("bukan .zip, folder, .txt ekspor WhatsApp, atau chat.db")
 }
 
 // pickTxt finds the export text in a folder: WhatsApp's own name first,
@@ -159,11 +161,11 @@ func isSQLite(path string) bool {
 	return err == nil && bytes.Equal(head, []byte("SQLite format 3\x00"))
 }
 
-// extractZip unpacks the export into dest, skipping files already there
+// ExtractZip unpacks the export into dest, skipping files already there
 // with the same size (so a newer export only adds what's new). progress, if
 // set, gets the bytes handled so far and the total, often (throttle it).
 // Returns the number of files written.
-func extractZip(path, dest string, progress func(done, total int64)) (int, error) {
+func ExtractZip(path, dest string, progress func(done, total int64)) (int, error) {
 	z, err := zip.OpenReader(path)
 	if err != nil {
 		return 0, err
@@ -246,9 +248,9 @@ func (c countingWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
-// copyDB copies a finished chat.db into place. VACUUM INTO gives a
+// CopyDB copies a finished chat.db into place. VACUUM INTO gives a
 // consistent copy even with a -wal file next to the source.
-func copyDB(src, dst string) (int, error) {
+func CopyDB(src, dst string) (int, error) {
 	db, err := sql.Open("sqlite", "file:"+src+"?mode=ro")
 	if err != nil {
 		return 0, err

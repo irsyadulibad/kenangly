@@ -86,3 +86,28 @@ running as a service).
   address on your tailnet, without opening router ports.
 
 `chat-api` and `chat-import` stay as they were for development (`make api`).
+
+## Desktop app (Kenangly Desktop)
+
+`api/cmd/kenangly-desktop` is the same archive in its own window (Wails v3:
+WebView2 on Windows, WebKitGTK on Linux), for people who'd rather click than
+type. It is its own Go module so the CLI never pulls in Wails.
+
+- First run: a setup screen picks the export with the system file dialog,
+  asks which sender is you, who exported it and from which timezone, shows
+  the import's progress, then offers a PIN.
+- Settings → Aplikasi desktop: "Buka dari HP" lets phones on the same WiFi
+  open it (PIN required; addresses and a QR code are shown). While that is
+  on, closing the window keeps Kenangly in the tray. "Perbarui chat" loads a
+  newer export.
+- The window talks to the archive in-process; its PIN session lives in
+  memory, so restarting the app locks it. `/api/desktop/*` (setup and
+  settings) exists only inside the window, never on the phone port.
+- It uses the CLI's data folder and config, so both work on one computer.
+
+Build for this Linux machine with `make desktop` (needs `libgtk-3-dev` and
+`libwebkit2gtk-4.1-dev`). `make desktop-dev` serves the window's content at
+http://127.0.0.1:8097 for working on it in a browser (file dialogs answer
+from `KENANGLY_DEV_PICK_FILE` / `KENANGLY_DEV_PICK_FOLDER` there). Windows
+builds, with the `.exe` icon and manifest from `winres/winres.json`, come
+from the release workflow.

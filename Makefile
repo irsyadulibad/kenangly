@@ -7,7 +7,7 @@ DB    ?= data/chat.db
 MEDIA ?= $(CHAT_MEDIA_ROOT)
 WEBUI := api/internal/webui/dist
 
-.PHONY: import link-media dev api web-install web-build build dist test
+.PHONY: import link-media dev api web-install web-build build dist desktop desktop-dev test
 
 # --- data -------------------------------------------------------------
 import:
@@ -48,6 +48,17 @@ dist: web-build
 	GOOS=windows GOARCH=arm64 $(RELEASE) -o bin/kenangly-windows-arm64.exe ./api/cmd/kenangly
 	@ls -lh bin/kenangly-*
 
+# Kenangly Desktop (Wails) for this Linux machine: needs libgtk-3-dev and
+# libwebkit2gtk-4.1-dev. Windows builds (with the .exe icon) come from the
+# release workflow.
+desktop: web-build
+	go build -tags gtk3 -trimpath -ldflags="-s -w -X main.version=$(VERSION)" -o bin/kenangly-desktop ./api/cmd/kenangly-desktop
+
+# The desktop app's content in a browser, without a window: http://127.0.0.1:8097
+desktop-dev: web-build
+	go run -tags gtk3 ./api/cmd/kenangly-desktop --dev-http 8097
+
 test:
 	go test ./importer/... ./api/...
+	go test -tags gtk3 ./api/cmd/kenangly-desktop/...
 	cd web && bun run lint
