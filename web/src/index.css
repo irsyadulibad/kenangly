@@ -7268,6 +7268,11 @@ label.memvideo__item {
   -webkit-line-clamp: 8;
 }
 
+/* Clamped: the time gets its own row under the cut text (see useClampMarks). */
+.moment__msg .text.is-clamped {
+  margin-bottom: 1rem; /* not padding: the clip ends at the padding edge */
+}
+
 .moment__goto {
   display: flex;
   align-items: center;

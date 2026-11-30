@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../lib/api'
 import { nowIso } from '../../lib/format'
 import { offsetMinutes, useTimeZone } from '../../lib/timezone'
@@ -75,6 +75,24 @@ function together(from: string, to: string): string {
 /** Calendar days from one "YYYY-MM-DD" to another, both included. */
 const spanDays = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1
 
+/**
+ * Marks bubble texts cut by the line clamp. The clamp also hides the spacer
+ * that keeps the time off the last line, so those get room for it below.
+ */
+function useClampMarks(root: RefObject<HTMLElement | null>, deps: unknown) {
+  useLayoutEffect(() => {
+    const el = root.current
+    if (!el) return
+    const mark = (t: Element) => t.classList.toggle('is-clamped', t.scrollHeight > t.clientHeight + 1)
+    const ro = new ResizeObserver((entries) => entries.forEach((e) => mark(e.target)))
+    el.querySelectorAll('.moment__msg .text').forEach((t) => {
+      mark(t)
+      ro.observe(t)
+    })
+    return () => ro.disconnect()
+  }, [root, deps])
+}
+
 /** The chat's notable moments as a timeline, grouped by year. */
 export function MomentsPage({ me, nameOf, onClose, onShowInChat }: Props) {
   const { fmt, choice } = useTimeZone()
@@ -82,6 +100,8 @@ export function MomentsPage({ me, nameOf, onClose, onShowInChat }: Props) {
   const [data, setData] = useState<MilestonesResult | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [today] = useState(nowIso)
+  const body = useRef<HTMLElement>(null)
+  useClampMarks(body, data)
 
   useEffect(() => {
     let live = true
@@ -129,7 +149,7 @@ export function MomentsPage({ me, nameOf, onClose, onShowInChat }: Props) {
       {!error && !data && <div className="chat-status">Menelusuri seluruh chat…</div>}
 
       {data && data.total > 0 && (
-        <main className={`moments__body${stale ? ' is-stale' : ''}`}>
+        <main ref={body} className={`moments__body${stale ? ' is-stale' : ''}`}>
           <section className="moments__hero">
             <span className="moments__hero-kicker">Sudah ngobrol selama</span>
             <strong className="moments__hero-value">{together(data.firstDay, fmt.dayKey(today))}</strong>
