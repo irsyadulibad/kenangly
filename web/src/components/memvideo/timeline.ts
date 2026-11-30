@@ -82,7 +82,7 @@ export interface VideoInput {
   kicker: string // "1 tahun lalu"
   dateLabel: string // "Sabtu, 29 November 2025"
   dayCount: number // messages that day
-  pairLabel: string // "Irsyad & Caca" or "Aku & Kamu"
+  pairLabel: string // "Budi & Sari" or "Aku & Kamu"
   time: (sentAt: string) => string
   theme: ThemeKey
 }

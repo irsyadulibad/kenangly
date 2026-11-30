@@ -7,11 +7,9 @@ import (
 	"net"
 	"os"
 	"os/exec"
-	"os/user"
 	"path/filepath"
-	"strconv"
+	"runtime"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -83,6 +81,9 @@ func restartIfRunning() {
 // systemd as the owner of the data folder. Needs root; safe to repeat
 // (that's also how to upgrade: run the new binary's `service install`).
 func installService(dir string) error {
+	if runtime.GOOS == "windows" {
+		return errors.New("service otomatis hanya untuk Linux (systemd). Di Windows, biarkan jendela Kenangly terbuka")
+	}
 	if os.Geteuid() != 0 {
 		return errors.New("perlu root: jalankan dengan sudo")
 	}
@@ -104,12 +105,7 @@ func installService(dir string) error {
 	if err != nil {
 		return err
 	}
-	owner := "root"
-	if sys, ok := st.Sys().(*syscall.Stat_t); ok {
-		if u, err := user.LookupId(strconv.Itoa(int(sys.Uid))); err == nil {
-			owner = u.Username
-		}
-	}
+	owner := dirOwner(st)
 
 	exe, err := os.Executable()
 	if err != nil {

@@ -36,9 +36,24 @@ Offline caching of the app shell only works over https (for example
 
 ## Run on a home server or STB (kenangly)
 
-`make dist` builds `bin/kenangly-linux-{arm64,armv7,amd64}`: the whole
-archive (importer, server, web UI) in one static file. Check the device with
-`uname -m` (`aarch64` → arm64; `armv7l` or a 32-bit userland → armv7).
+Download a binary from the repository's Releases page, or build them with
+`make dist` (`bin/kenangly-linux-{arm64,armv7,amd64}` and
+`bin/kenangly-windows-{amd64,arm64}.exe`): the whole archive (importer,
+server, web UI) in one static file. Check the device with `uname -m`
+(`aarch64` → arm64; `armv7l` or a 32-bit userland → armv7).
+
+Releases come from `.github/workflows/release.yml`: push a tag such as
+`v1.0.0` (or run it from the Actions tab) and it tests on Linux and
+Windows, builds every platform with the web UI embedded, and publishes the
+binaries with `SHA256SUMS.txt`.
+
+On Windows, double-click the `.exe`: the same setup runs in its window and
+data goes to `%LOCALAPPDATA%\Kenangly`. There is no background service
+there; keep the window open while using the archive.
+
+The setup also asks which sender is you, so your messages are on the right
+(each browser can still switch in the settings). For `make api`, set
+`CHAT_ME` (and `CHAT_EXPORTER` for `make import`) in `.env.local`.
 
 Copy the binary and the WhatsApp export (the `.zip` from "Ekspor chat" with
 media, a folder with the `.txt` and media, or a finished `chat.db`) to the

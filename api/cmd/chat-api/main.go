@@ -22,13 +22,14 @@ func main() {
 	media := flag.String("media", os.Getenv("CHAT_MEDIA_ROOT"), "media root directory (optional)")
 	addr := flag.String("addr", env("CHAT_ADDR", ":8080"), "listen address")
 	pin := flag.String("pin", os.Getenv("CHAT_PIN"), "PIN that unlocks the app (optional; prefer the CHAT_PIN env var)")
+	me := flag.String("me", os.Getenv("CHAT_ME"), "whose messages go on the right by default (a sender name)")
 	lockAfter := flag.Duration("lock-after", envDuration("CHAT_LOCK_AFTER", 30*time.Minute), "ask for the PIN again after this long without use")
 	flag.Parse()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	err := app.Serve(ctx, app.Options{
-		DB: *dbPath, Media: *media, Addr: *addr, PIN: *pin, LockAfter: *lockAfter,
+		DB: *dbPath, Media: *media, Addr: *addr, PIN: *pin, LockAfter: *lockAfter, Me: *me,
 		Ready: func(i app.Info) {
 			log.Printf("chat-api listening on %s (db=%s, media=%v, web=%v, pin lock=%v)", i.Addr, *dbPath, i.Media, i.Web, i.PINLock)
 		},

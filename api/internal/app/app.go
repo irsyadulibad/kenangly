@@ -28,6 +28,8 @@ type Options struct {
 	PIN       string
 	PINHash   *server.PINHash
 	LockAfter time.Duration
+	// Me is whose messages go on the right by default; "" lets the app pick.
+	Me string
 	// Ready, when set, is called once the server is listening.
 	Ready func(Info)
 }
@@ -69,6 +71,7 @@ func Serve(ctx context.Context, o Options) error {
 	}
 
 	api := server.New(db, mediaRoot, web)
+	api.SetMe(o.Me)
 	switch {
 	case o.PINHash != nil:
 		err = api.SetPINHash(*o.PINHash, o.LockAfter)

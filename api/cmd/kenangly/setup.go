@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"syscall"
 	"time"
 
 	"github.com/irsyadulibad/personal-chat/api/internal/server"
@@ -100,7 +99,7 @@ func setup(ctx context.Context, dir string) (*Config, error) {
 func addrFree(addr string) (free, inUse bool) {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		return false, errors.Is(err, syscall.EADDRINUSE)
+		return false, isAddrInUse(err)
 	}
 	ln.Close()
 	return true, false
@@ -407,6 +406,18 @@ func askExportMeta(cfg *Config, senders []chatimport.Count, interactiveOK bool) 
 		return err
 	}
 	cfg.Exporter = senders[i].Name
+
+	meDef := i
+	for j, s := range senders[:len(opts)] {
+		if s.Name == cfg.Me {
+			meDef = j
+		}
+	}
+	j, err := choose("Kamu yang mana? (pesanmu tampil di kanan)", opts, meDef)
+	if err != nil {
+		return err
+	}
+	cfg.Me = senders[j].Name
 
 	labels := make([]string, 0, len(zones)+1)
 	tzDef := len(zones)

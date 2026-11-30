@@ -16,7 +16,7 @@ import (
 
 var (
 	stdin   = bufio.NewReader(os.Stdin)
-	colored = term.IsTerminal(int(os.Stdout.Fd())) && os.Getenv("NO_COLOR") == ""
+	colored = term.IsTerminal(int(os.Stdout.Fd())) && os.Getenv("NO_COLOR") == "" && consoleColors()
 )
 
 var errNoTTY = errors.New("butuh terminal interaktif")

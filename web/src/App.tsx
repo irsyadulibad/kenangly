@@ -40,14 +40,13 @@ const paths: Record<string, Route> = {
 }
 const routeOf = (): Route => paths[location.pathname] ?? 'chat'
 
-/** Default POV (right-hand bubbles). Override with VITE_ME in web/.env.local. */
-const DEFAULT_ME = import.meta.env.VITE_ME ?? 'Irsyad'
-
-function initialPov(participants: string[]): string {
-  for (const name of [localStorage.getItem(POV_KEY), DEFAULT_ME]) {
+/** Default POV (right-hand bubbles): the one picked in settings, VITE_ME in
+ *  web/.env.local, the owner set on the server, else the most active sender. */
+function initialPov(participants: string[], serverMe?: string): string {
+  for (const name of [localStorage.getItem(POV_KEY), import.meta.env.VITE_ME, serverMe]) {
     if (name && participants.includes(name)) return name
   }
-  return participants[0] ?? DEFAULT_ME
+  return participants[0] ?? ''
 }
 
 function App() {
@@ -189,7 +188,7 @@ function App() {
       .health()
       .then((h) => {
         setHealth(h)
-        setMe(initialPov(h.participants))
+        setMe(initialPov(h.participants, h.me))
       })
       .catch((e: Error) => e.message !== 'locked' && setError(e.message))
   }, [ready, health])

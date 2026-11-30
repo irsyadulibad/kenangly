@@ -44,6 +44,8 @@ dist: web-build
 	GOOS=linux GOARCH=arm64 $(RELEASE) -o bin/kenangly-linux-arm64 ./api/cmd/kenangly
 	GOOS=linux GOARCH=arm GOARM=7 $(RELEASE) -o bin/kenangly-linux-armv7 ./api/cmd/kenangly
 	GOOS=linux GOARCH=amd64 $(RELEASE) -o bin/kenangly-linux-amd64 ./api/cmd/kenangly
+	GOOS=windows GOARCH=amd64 $(RELEASE) -o bin/kenangly-windows-amd64.exe ./api/cmd/kenangly
+	GOOS=windows GOARCH=arm64 $(RELEASE) -o bin/kenangly-windows-arm64.exe ./api/cmd/kenangly
 	@ls -lh bin/kenangly-*
 
 test:

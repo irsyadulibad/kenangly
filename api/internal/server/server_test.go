@@ -37,7 +37,7 @@ func newTestServer(t *testing.T, n int) http.Handler {
 	t.Helper()
 	db := newTestDB(t)
 	for i := 1; i <= n; i++ {
-		sender := []string{"Irsyad", "caacaww"}[i%2]
+		sender := []string{"Budi", "Sari"}[i%2]
 		body := fmt.Sprintf("pesan %d", i)
 		if i == 7 {
 			body += " Kopi Susu"
@@ -153,7 +153,7 @@ func TestSearch(t *testing.T) {
 	}
 
 	// Sender filter.
-	p = get[SearchPage](t, h, "/api/search?q=pesan&sender=Irsyad", http.StatusOK)
+	p = get[SearchPage](t, h, "/api/search?q=pesan&sender=Budi", http.StatusOK)
 	if p.Total != 15 {
 		t.Errorf("sender filter: total %d, want 15", p.Total)
 	}

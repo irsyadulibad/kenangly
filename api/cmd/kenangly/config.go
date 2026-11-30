@@ -20,6 +20,7 @@ type Config struct {
 	Addr      string          `json:"addr"`
 	Media     string          `json:"media,omitempty"`    // absolute media root
 	Exporter  string          `json:"exporter,omitempty"` // whose phone exported the chat
+	Me        string          `json:"me,omitempty"`       // whose messages go on the right
 	SourceTZ  string          `json:"sourceTz,omitempty"` // that phone's timezone
 	PIN       *server.PINHash `json:"pin,omitempty"`
 	LockAfter string          `json:"lockAfter,omitempty"` // e.g. "30m"
@@ -35,6 +36,9 @@ const (
 func defaultDataDir() string {
 	if v := os.Getenv("CHAT_DATA_DIR"); v != "" {
 		return v
+	}
+	if d := platformDataDir(); d != "" {
+		return d
 	}
 	if os.Geteuid() == 0 {
 		return "/var/lib/" + appName

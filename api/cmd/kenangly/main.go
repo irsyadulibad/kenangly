@@ -58,6 +58,7 @@ func main() {
 	}
 	if err != nil && ctx.Err() == nil {
 		fmt.Fprintf(os.Stderr, "%s %v\n", red("galat:"), err)
+		pauseBeforeExit()
 		os.Exit(1)
 	}
 }
@@ -222,6 +223,7 @@ func serve(ctx context.Context, dir string, cfg *Config, foreground bool) error 
 		Addr:      cfg.Addr,
 		PINHash:   cfg.PIN,
 		LockAfter: cfg.lockAfter(),
+		Me:        cfg.Me,
 		Ready: func(i app.Info) {
 			if !foreground {
 				log.Printf("%s %s listening on %s (data=%s, media=%v, web=%v, pin lock=%v)", appName, version, i.Addr, dir, i.Media, i.Web, i.PINLock)

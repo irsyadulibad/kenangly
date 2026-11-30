@@ -77,6 +77,8 @@ export interface Health {
   /** sentAt of the first and last message; null when the chat is empty. */
   firstAt: string | null
   lastAt: string | null
+  /** The archive owner set on the server (kenangly setup), if any. */
+  me?: string
 }
 
 export interface SeekResult {

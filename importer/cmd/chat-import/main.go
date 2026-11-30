@@ -52,13 +52,20 @@ func runImport(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("import", flag.ExitOnError)
 	txt := fs.String("txt", env("CHAT_TXT", "chat-exported.txt"), "path to the WhatsApp export")
 	dbPath := fs.String("db", env("CHAT_DB", "data/chat.db"), "SQLite database path")
-	exporter := fs.String("exporter", env("CHAT_EXPORTER", "caacaww"), `name of the person who exported the chat ("You" in system lines)`)
+	exporter := fs.String("exporter", os.Getenv("CHAT_EXPORTER"), `name of the person who exported the chat ("You" in system lines)`)
 	sourceTZ := fs.String("source-tz", env("CHAT_SOURCE_TZ", "Asia/Makassar"), "IANA timezone of the exporting phone (WIB=Asia/Jakarta, WITA=Asia/Makassar, WIT=Asia/Jayapura)")
 	fs.Parse(args)
 
 	loc, err := time.LoadLocation(*sourceTZ)
 	if err != nil {
 		return fmt.Errorf("source-tz: %w", err)
+	}
+
+	if *exporter == "" {
+		if *exporter, err = busiestSender(*txt); err != nil {
+			return err
+		}
+		fmt.Printf("exporter not set (--exporter or CHAT_EXPORTER); using the most active sender, %s\n", *exporter)
 	}
 
 	start := time.Now()
@@ -94,6 +101,19 @@ func runLinkMedia(ctx context.Context, args []string) error {
 		fmt.Println("  note: ffprobe not found; video and audio have no dimensions/duration")
 	}
 	return nil
+}
+
+func busiestSender(txt string) (string, error) {
+	f, err := os.Open(txt)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	s, err := chatimport.Senders(f)
+	if err != nil || len(s) == 0 {
+		return "", fmt.Errorf("no messages recognized in %s", txt)
+	}
+	return s[0].Name, nil
 }
 
 func env(key, def string) string {

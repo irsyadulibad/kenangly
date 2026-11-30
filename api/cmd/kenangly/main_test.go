@@ -205,7 +205,7 @@ func TestSplitCommand(t *testing.T) {
 
 func TestFlags(t *testing.T) {
 	dir, rest, err := flags("import", []string{"export.zip", "--data", "/srv/arsip"})
-	if err != nil || dir != "/srv/arsip" || len(rest) != 1 || rest[0] != "export.zip" {
+	if err != nil || dir != expandPath("/srv/arsip") || len(rest) != 1 || rest[0] != "export.zip" {
 		t.Errorf("got %q %q %v", dir, rest, err)
 	}
 }

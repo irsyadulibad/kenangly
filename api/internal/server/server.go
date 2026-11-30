@@ -25,6 +25,7 @@ type Server struct {
 	words      wordsCache
 	milestones milestonesCache
 	lock       *pinLock // nil: no PIN lock
+	me         string   // whose messages go on the right; "" lets the app pick
 	// openverse and client are overridable in tests; zero values use the real service.
 	openverse string
 	client    *http.Client
@@ -78,15 +79,23 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	res := map[string]any{
 		"ok":           true,
 		"messages":     n,
 		"media":        s.mediaRoot != nil,
 		"participants": participants,
 		"firstAt":      firstAt,
 		"lastAt":       lastAt,
-	})
+	}
+	if s.me != "" {
+		res["me"] = s.me
+	}
+	writeJSON(w, http.StatusOK, res)
 }
+
+// SetMe names the archive's owner, whose messages the app shows on the
+// right by default.
+func (s *Server) SetMe(name string) { s.me = name }
 
 // participants lists every sender, most active first.
 func (s *Server) participants(r *http.Request) ([]string, error) {
