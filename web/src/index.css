@@ -7838,3 +7838,434 @@ label.memvideo__item {
     flex: 1;
   }
 }
+
+/* ---------- desktop setup: step transitions and the import screen ---------- */
+
+.setup__card {
+  animation: setup-step-in 0.38s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes setup-step-in {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+  }
+}
+
+.imp {
+  display: grid;
+  justify-items: center;
+  gap: 0.7rem;
+  text-align: center;
+}
+
+.imp__visual {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 230px;
+}
+
+/* Chat bubbles drifting up behind the ring while it works. */
+.imp__bubbles {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  mask-image: linear-gradient(transparent, #000 18%, #000 78%, transparent);
+  transition: opacity 0.6s ease;
+}
+
+.imp:not(.is-running) .imp__bubbles {
+  opacity: 0;
+}
+
+.imp__bubble {
+  position: absolute;
+  bottom: -1.5rem;
+  left: var(--x);
+  width: var(--w);
+  height: 1.55rem;
+  border-radius: 12px 12px 12px 4px;
+  background: var(--in);
+  box-shadow: var(--shadow);
+  opacity: 0;
+  animation: imp-rise var(--dur) var(--delay) ease-in-out infinite;
+}
+
+.imp__bubble::before,
+.imp__bubble::after {
+  position: absolute;
+  left: 0.55rem;
+  height: 4px;
+  border-radius: 2px;
+  background: currentColor;
+  color: var(--muted);
+  opacity: 0.5;
+  content: '';
+}
+
+.imp__bubble::before {
+  top: 0.42rem;
+  width: 62%;
+}
+
+.imp__bubble::after {
+  top: 0.85rem;
+  width: 38%;
+}
+
+.imp__bubble.is-out {
+  border-radius: 12px 12px 4px 12px;
+  background: var(--out);
+}
+
+.imp__bubble.is-out::before,
+.imp__bubble.is-out::after {
+  color: var(--out-meta);
+}
+
+@keyframes imp-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(0) scale(0.8);
+  }
+  15% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-250px) scale(1);
+  }
+}
+
+.imp__ring {
+  position: relative;
+  width: 168px;
+  height: 168px;
+}
+
+.imp__ring::before {
+  position: absolute;
+  inset: 18px;
+  border-radius: 50%;
+  background: var(--header);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.18);
+  content: '';
+  transition:
+    background 0.35s ease,
+    scale 0.35s ease;
+}
+
+.imp.is-running .imp__ring::before {
+  animation: imp-breathe 2.4s ease-in-out infinite;
+}
+
+@keyframes imp-breathe {
+  50% {
+    box-shadow:
+      0 10px 30px rgb(0 0 0 / 0.18),
+      0 0 0 10px color-mix(in srgb, var(--accent) 10%, transparent);
+  }
+}
+
+.imp__ring svg {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.imp__track,
+.imp__arc {
+  fill: none;
+  stroke-width: 9;
+}
+
+.imp__track {
+  stroke: var(--placeholder);
+}
+
+.imp__arc {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 55%, transparent));
+}
+
+.imp.is-failed .imp__arc {
+  stroke: #e5484d;
+  filter: none;
+}
+
+.imp__center {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.imp__center strong {
+  font-size: 2.5rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+
+.imp__center strong small {
+  margin-left: 0.1rem;
+  color: var(--muted);
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.imp.is-failed .imp__center {
+  color: #e5484d;
+}
+
+/* Done: the disc turns green and a check draws itself. */
+.imp.is-finished .imp__ring::before {
+  background: var(--accent);
+  animation: imp-pop 0.55s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+@keyframes imp-pop {
+  0% {
+    scale: 0.6;
+  }
+}
+
+.imp__done {
+  width: 64px;
+  height: 64px;
+}
+
+.imp__done path,
+.imp__mark path {
+  fill: none;
+  stroke: #fff;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: imp-draw 0.45s ease-out forwards;
+}
+
+.imp__done path {
+  stroke-width: 2.6;
+  animation-delay: 0.2s;
+}
+
+@keyframes imp-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.imp__confetti {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+}
+
+.imp__confetti span {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin: -4px;
+  border-radius: 2px;
+  opacity: 0;
+  animation: imp-burst 1.1s cubic-bezier(0.15, 0.7, 0.3, 1) 0.15s forwards;
+}
+
+.imp__confetti span:nth-child(odd) {
+  border-radius: 50%;
+}
+
+.imp__confetti .c0 {
+  background: var(--accent);
+}
+
+.imp__confetti .c1 {
+  background: var(--series-1);
+}
+
+.imp__confetti .c2 {
+  background: var(--series-2);
+}
+
+.imp__confetti .c3 {
+  background: #f5c518;
+}
+
+@keyframes imp-burst {
+  0% {
+    opacity: 1;
+    transform: rotate(var(--a)) translateY(0) scale(0.4);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--a)) translateY(calc(var(--d) * -1)) rotate(200deg) scale(1);
+  }
+}
+
+.imp__title {
+  margin-top: 0.2rem;
+}
+
+.imp__now {
+  margin: -0.35rem 0 0.2rem;
+  min-height: 1.4em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.imp__steps {
+  display: grid;
+  gap: 0.15rem;
+  width: min(100%, 23rem);
+  margin: 0;
+  padding: 0.35rem;
+  border-radius: 16px;
+  background: var(--placeholder);
+  list-style: none;
+}
+
+.imp__steps li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 12px;
+  color: var(--muted);
+  text-align: left;
+  transition:
+    background 0.25s ease,
+    color 0.25s ease;
+}
+
+.imp__steps li.is-active {
+  background: var(--header);
+  color: var(--text);
+}
+
+.imp__steps li.is-done {
+  color: var(--text);
+}
+
+.imp__mark {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid color-mix(in srgb, var(--text) 22%, transparent);
+  border-radius: 50%;
+  transition:
+    background 0.25s ease,
+    border-color 0.25s ease;
+}
+
+.is-active > .imp__mark {
+  border-color: var(--accent);
+  animation: imp-ping 1.4s ease-out infinite;
+}
+
+@keyframes imp-ping {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 9px transparent;
+  }
+}
+
+.is-done > .imp__mark {
+  border-color: var(--accent);
+  background: var(--accent);
+  animation: imp-pop 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.imp__mark svg {
+  width: 14px;
+  height: 14px;
+}
+
+.imp__mark path {
+  stroke-width: 3;
+}
+
+.imp__label {
+  font-weight: 600;
+}
+
+.imp__meta {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.is-active > .imp__meta {
+  color: var(--accent);
+}
+
+.imp__summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6rem;
+  margin-top: 0.3rem;
+}
+
+.imp__summary span {
+  display: grid;
+  min-width: 6.5rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--header));
+  color: var(--muted);
+  font-size: 0.8rem;
+  animation: setup-step-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+.imp__summary span:nth-child(2) {
+  animation-delay: 0.08s;
+}
+
+.imp__summary span:nth-child(3) {
+  animation-delay: 0.16s;
+}
+
+.imp__summary strong {
+  color: var(--text);
+  font-size: 1.35rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.imp__actions {
+  justify-content: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .imp__bubbles,
+  .imp__confetti {
+    display: none;
+  }
+
+  .setup__card,
+  .imp *,
+  .imp *::before,
+  .imp::before {
+    animation: none !important;
+  }
+
+  .imp__done path,
+  .imp__mark path {
+    stroke-dashoffset: 0;
+  }
+}

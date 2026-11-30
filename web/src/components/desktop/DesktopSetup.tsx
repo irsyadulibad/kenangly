@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { desktop, stageLabel, zones, type ImportJob, type Inspection, type Stage } from '../../lib/desktop'
+import { desktop, zones, type ImportJob, type Inspection, type Stage } from '../../lib/desktop'
 import { Icon } from '../Icon'
+import { ImportProgress } from './ImportProgress'
 import { PinFields } from './PinFields'
 
 interface Props {
@@ -14,14 +15,6 @@ interface Props {
 type Step = 'pick' | 'who' | 'media' | 'import' | 'pin'
 
 const num = (n: number) => n.toLocaleString('id-ID')
-
-const size = (n: number, unit: number) => (n / unit).toLocaleString('id-ID', { maximumFractionDigits: unit > 1 ? 1 : 0 })
-
-/** "1,2 / 2,9 GB" in the total's unit. */
-function bytes(done: number, total: number): string {
-  const [unit, name] = total >= 2 ** 30 ? [2 ** 30, 'GB'] : total >= 2 ** 20 ? [2 ** 20, 'MB'] : [2 ** 10, 'KB']
-  return `${size(done, unit)} / ${size(total, unit)} ${name}`
-}
 
 const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone
 const defaultZone = zones.some((z) => z.tz === deviceZone) ? deviceZone : 'Asia/Jakarta'
@@ -113,8 +106,6 @@ export function DesktopSetup({ mode, dataDir, onDone, onCancel }: Props) {
     }
   }
 
-  const finished = job?.finished && !job.error
-  const done = (s: Stage) => job?.steps?.find((x) => x.stage === s)
   const stages: Stage[] = insp?.kind === 'db' ? ['copy', 'link'] : insp?.kind === 'zip' ? ['unzip', 'import', 'link'] : ['import', 'link']
 
   return (
@@ -125,7 +116,7 @@ export function DesktopSetup({ mode, dataDir, onDone, onCancel }: Props) {
           <Icon name="close" size={22} />
         </button>
       )}
-      <div className="setup__card">
+      <div key={step} className="setup__card">
         {step === 'pick' && (
           <>
             <span className="lock__icon setup__logo" aria-hidden="true">
@@ -257,40 +248,9 @@ export function DesktopSetup({ mode, dataDir, onDone, onCancel }: Props) {
         )}
 
         {step === 'import' && (
-          <>
-            <h1 className="setup__title">{finished ? 'Chat siap' : job?.error ? 'Impor gagal' : 'Mengimpor chat…'}</h1>
-            <ul className="setup__stages">
-              {stages.map((s) => {
-                const d = done(s)
-                const active = job?.stage === s
-                const unzip = active && s === 'unzip' && job.total > 0 ? job : null
-                const pct = unzip ? Math.floor((unzip.done * 100) / unzip.total) : null
-                return (
-                  <li key={s} className={d ? 'is-done' : active ? 'is-active' : ''}>
-                    <span className="setup__stage-mark" aria-hidden="true">
-                      {d ? <Icon name="check" size={16} /> : null}
-                    </span>
-                    <span className="setup__stage-text">
-                      <strong>{stageLabel[s]}</strong>
-                      {d && <small>{stageDetail(s, d.n, d.missing)}</small>}
-                      {unzip && pct != null && (
-                        <>
-                          <span className="setup__bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-                            <span style={{ width: `${pct}%` }} />
-                          </span>
-                          <small>
-                            {pct}% · {bytes(unzip.done, unzip.total)}
-                          </small>
-                        </>
-                      )}
-                    </span>
-                  </li>
-                )
-              })}
-            </ul>
-            {job?.error && <p className="setup__error">{job.error}</p>}
+          <ImportProgress job={job} stages={stages}>
             {job?.finished && (
-              <div className="setup__actions">
+              <div className="setup__actions imp__actions">
                 {job.error ? (
                   <button type="button" className="setup__primary" onClick={() => setStep('pick')}>
                     Coba lagi
@@ -298,15 +258,17 @@ export function DesktopSetup({ mode, dataDir, onDone, onCancel }: Props) {
                 ) : mode === 'setup' ? (
                   <button type="button" className="setup__primary" onClick={() => setStep('pin')}>
                     Lanjut
+                    <Icon name="chevronRight" size={18} />
                   </button>
                 ) : (
                   <button type="button" className="setup__primary" onClick={onDone}>
                     Buka arsip
+                    <Icon name="chevronRight" size={18} />
                   </button>
                 )}
               </div>
             )}
-          </>
+          </ImportProgress>
         )}
 
         {step === 'pin' && (
@@ -334,17 +296,4 @@ export function DesktopSetup({ mode, dataDir, onDone, onCancel }: Props) {
       </div>
     </div>
   )
-}
-
-function stageDetail(s: Stage, n: number, missing?: number): string {
-  switch (s) {
-    case 'copy':
-      return `${num(n)} pesan disalin`
-    case 'unzip':
-      return n ? `${num(n)} file baru` : 'tidak ada file baru'
-    case 'import':
-      return `${num(n)} pesan`
-    case 'link':
-      return `${num(n)} file media${missing ? ` · ${num(missing)} tidak ditemukan` : ''}`
-  }
 }
