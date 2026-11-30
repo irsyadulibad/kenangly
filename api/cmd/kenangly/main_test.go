@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -146,7 +147,8 @@ func TestLoadChatAndConfig(t *testing.T) {
 	if err := saveConfig(dir, cfg); err != nil {
 		t.Fatal(err)
 	}
-	if st, _ := os.Stat(configPath(dir)); st.Mode().Perm() != 0o600 {
+	// Windows has no Unix modes; the per-user %LOCALAPPDATA% guards it there.
+	if st, _ := os.Stat(configPath(dir)); runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
 		t.Errorf("config mode %v", st.Mode())
 	}
 	got, err := loadConfig(dir)
