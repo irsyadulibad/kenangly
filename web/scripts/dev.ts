@@ -13,8 +13,13 @@ if (await envFile.exists()) {
   }
 }
 
+// CHAT_ADDR moves the API off 8080 when another app holds it (on Windows,
+// Steam does); Vite's proxy follows it through CHAT_API_URL.
+const addr = env.CHAT_ADDR || '127.0.0.1:8080'
+env.CHAT_API_URL ||= `http://${addr.startsWith(':') ? `127.0.0.1${addr}` : addr}`
+
 const procs = [
-  Bun.spawn(['go', 'run', './api/cmd/chat-api', '--addr', '127.0.0.1:8080'], {
+  Bun.spawn(['go', 'run', './api/cmd/chat-api', '--addr', addr], {
     cwd: root,
     env,
     stdout: 'inherit',
@@ -22,6 +27,7 @@ const procs = [
   }),
   Bun.spawn(['bunx', '--bun', 'vite', ...process.argv.slice(2)], {
     cwd: join(root, 'web'),
+    env,
     stdout: 'inherit',
     stderr: 'inherit',
   }),
