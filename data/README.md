@@ -60,6 +60,10 @@ running as a service).
 - `kenangly import <export>` loads a newer export and restarts the service;
   `kenangly pin` changes or removes the PIN; `kenangly status` shows the
   settings and addresses; `kenangly help` lists everything.
+- Where it listens (asked during setup): every network, this device only
+  (`127.0.0.1`, behind `tailscale serve` or a reverse proxy), or one IP, on
+  any port. Change it later with `kenangly address` (asks), or directly:
+  `kenangly address --host 127.0.0.1 --port 9000`.
 - Upgrading: copy the new binary over and run `sudo ./kenangly-linux-arm64
   service install`; it replaces `/usr/local/bin/kenangly` and restarts.
 - The service runs as the data folder's owner. Logs: `journalctl -u kenangly`.

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/irsyadulibad/personal-chat/api/internal/server"
@@ -99,14 +100,55 @@ func (c *Config) lockAfter() time.Duration {
 	return d // <= 0 means the server's default
 }
 
-func (c *Config) port() int {
-	_, p, err := net.SplitHostPort(c.Addr)
+func (c *Config) port() int    { _, p := splitAddr(c.Addr); return p }
+func (c *Config) host() string { h, _ := splitAddr(c.Addr); return h }
+
+// splitAddr: ":8080" → "", 8080 (all networks); "127.0.0.1:9000" → …
+func splitAddr(addr string) (string, int) {
+	h, p, err := net.SplitHostPort(addr)
 	if err != nil {
-		return defaultPort
+		return "", defaultPort
 	}
 	n, err := strconv.Atoi(p)
 	if err != nil {
-		return defaultPort
+		return h, defaultPort
 	}
-	return n
+	return h, n
+}
+
+func joinAddr(host string, port int) string { return net.JoinHostPort(host, strconv.Itoa(port)) }
+
+// normalizeHost: "" for every network ("0.0.0.0", "::", "*", "semua"),
+// "localhost" as 127.0.0.1, else an IP address.
+func normalizeHost(h string) (string, error) {
+	h = strings.TrimSpace(strings.Trim(h, "[]"))
+	switch strings.ToLower(h) {
+	case "", "0.0.0.0", "::", "*", "all", "semua":
+		return "", nil
+	case "localhost":
+		return "127.0.0.1", nil
+	}
+	if net.ParseIP(h) == nil {
+		return "", fmt.Errorf("%q bukan alamat IP", h)
+	}
+	return h, nil
+}
+
+// describeAddr: "semua jaringan · port 8080", "hanya perangkat ini
+// (127.0.0.1) · port 9000", "192.168.1.20 · port 8080".
+func describeAddr(addr string) string {
+	host, port := splitAddr(addr)
+	where := host
+	switch {
+	case host == "":
+		where = "semua jaringan"
+	case isLoopback(host):
+		where = "hanya perangkat ini (" + host + ")"
+	}
+	return fmt.Sprintf("%s · port %d", where, port)
+}
+
+func isLoopback(host string) bool {
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }

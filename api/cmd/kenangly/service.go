@@ -139,7 +139,7 @@ func installService(dir string) error {
 		return errors.New("service tidak aktif")
 	}
 	ok("Berjalan di latar belakang dan otomatis menyala bersama perangkat (user %s)", owner)
-	printURLs(cfg.port())
+	printURLs(cfg.Addr)
 	fmt.Println()
 	note("Perintah berguna: %s status · journalctl -u %s -f", appName, appName)
 	return nil
@@ -221,19 +221,38 @@ func unitQuote(s string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
 }
 
-// printURLs lists the addresses other devices can open.
-func printURLs(port int) {
+// printURLs lists the addresses to open, for where the archive listens.
+func printURLs(addr string) {
+	host, port := splitAddr(addr)
 	fmt.Println()
-	fmt.Printf("  %s\n", bold("Buka dari HP atau laptop di jaringan yang sama:"))
-	urls := lanURLs(port)
-	if len(urls) == 0 {
-		urls = []string{fmt.Sprintf("http://localhost:%d", port)}
-	}
-	for _, u := range urls {
-		fmt.Printf("    %s\n", green(u))
-	}
+	tailscale := false
 	if _, err := exec.LookPath("tailscale"); err == nil {
-		note("Dari luar rumah (https, bisa dipasang sebagai aplikasi): sudo tailscale serve --bg %d", port)
+		tailscale = true
+	}
+	switch ip := net.ParseIP(host); {
+	case host == "" || ip != nil && ip.IsUnspecified():
+		fmt.Printf("  %s\n", bold("Buka dari HP atau laptop di jaringan yang sama:"))
+		urls := lanURLs(port)
+		if len(urls) == 0 {
+			urls = []string{fmt.Sprintf("http://localhost:%d", port)}
+		}
+		for _, u := range urls {
+			fmt.Printf("    %s\n", green(u))
+		}
+		if tailscale {
+			note("Dari luar rumah (https, bisa dipasang sebagai aplikasi): sudo tailscale serve --bg %d", port)
+		}
+	case ip != nil && ip.IsLoopback():
+		fmt.Printf("  %s\n", bold("Hanya bisa dibuka dari perangkat ini:"))
+		fmt.Printf("    %s\n", green("http://"+joinAddr(host, port)))
+		if tailscale {
+			note("Supaya bisa dibuka dari HP (https): sudo tailscale serve --bg %d", port)
+		} else {
+			note("Teruskan lewat reverse proxy, atau pilih \"Semua jaringan\" dengan `%s address`", appName)
+		}
+	default:
+		fmt.Printf("  %s\n", bold("Buka dari:"))
+		fmt.Printf("    %s\n", green("http://"+joinAddr(host, port)))
 	}
 }
 

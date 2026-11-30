@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"syscall"
 	"time"
 
 	"github.com/irsyadulibad/personal-chat/api/internal/server"
@@ -31,7 +32,7 @@ func setup(ctx context.Context, dir string) (*Config, error) {
 		return nil, err
 	}
 	prev, _ := loadConfig(dir)
-	cfg := &Config{Addr: ":" + strconv.Itoa(defaultPort), SourceTZ: defaultSourceTZ}
+	cfg := &Config{Addr: joinAddr("", defaultPort), SourceTZ: defaultSourceTZ}
 	if prev != nil {
 		c := *prev
 		cfg = &c
@@ -79,22 +80,12 @@ func setup(ctx context.Context, dir string) (*Config, error) {
 	}
 
 	step(3, 3, "Alamat")
-	for {
-		s, err := ask("Port", strconv.Itoa(cfg.port()))
-		if err != nil {
-			return nil, err
-		}
-		p, err := strconv.Atoi(s)
-		if err != nil || p < 1 || p > 65535 {
-			warn("Port harus angka 1–65535")
-			continue
-		}
-		if !portFree(p) && !(prev != nil && p == prev.port() && serviceActive()) {
-			warn("Port %d sedang dipakai program lain", p)
-			continue
-		}
-		cfg.Addr = ":" + strconv.Itoa(p)
-		break
+	current := ""
+	if prev != nil {
+		current = prev.Addr
+	}
+	if err := askAddress(cfg, current); err != nil {
+		return nil, err
 	}
 
 	if err := saveConfig(dir, cfg); err != nil {
@@ -104,13 +95,119 @@ func setup(ctx context.Context, dir string) (*Config, error) {
 	return cfg, nil
 }
 
-func portFree(p int) bool {
-	ln, err := net.Listen("tcp", ":"+strconv.Itoa(p))
+// addrFree tries to listen on addr. inUse tells a busy port apart from an
+// address this device doesn't have.
+func addrFree(addr string) (free, inUse bool) {
+	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		return false
+		return false, errors.Is(err, syscall.EADDRINUSE)
 	}
 	ln.Close()
-	return true
+	return true, false
+}
+
+// checkAddr says why addr can't be used, or "" when it can. current is the
+// running service's address, which is of course busy.
+func checkAddr(addr, current string) string {
+	if addr == current && serviceActive() {
+		return ""
+	}
+	free, inUse := addrFree(addr)
+	switch {
+	case free:
+		return ""
+	case inUse:
+		_, p := splitAddr(addr)
+		return fmt.Sprintf("Port %d sedang dipakai program lain", p)
+	}
+	h, _ := splitAddr(addr)
+	return fmt.Sprintf("Alamat %s bukan milik perangkat ini", h)
+}
+
+// hostIsLocal: the address belongs to one of this device's interfaces.
+func hostIsLocal(host string) bool {
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return false
+	}
+	if ip.IsLoopback() || ip.IsUnspecified() {
+		return true
+	}
+	addrs, _ := net.InterfaceAddrs()
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok && n.IP.Equal(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// askAddress asks where the archive listens: every network, this device
+// only (behind tailscale serve or a reverse proxy), or one address.
+func askAddress(cfg *Config, current string) error {
+	host := cfg.host()
+	def := 0
+	switch {
+	case isLoopback(host):
+		def = 1
+	case host != "":
+		def = 2
+	}
+	for {
+		i, err := choose("Dari mana arsip bisa dibuka?", []string{
+			"Semua jaringan " + dim("(HP & laptop di WiFi yang sama)"),
+			"Hanya perangkat ini " + dim("(127.0.0.1, lewat tailscale serve / reverse proxy)"),
+			"Alamat IP tertentu…",
+		}, def)
+		if err != nil {
+			return err
+		}
+		switch i {
+		case 0:
+			host = ""
+		case 1:
+			host = "127.0.0.1"
+		case 2:
+			ipDef := host
+			if isLoopback(ipDef) {
+				ipDef = ""
+			}
+			in, err := ask("Alamat IP", ipDef)
+			if err != nil {
+				return err
+			}
+			ip, err := normalizeHost(in)
+			if err != nil || ip == "" {
+				warn("Masukkan alamat IP perangkat ini, contoh 192.168.1.20")
+				def = 2
+				continue
+			}
+			if !hostIsLocal(ip) {
+				warn("Alamat %s bukan milik perangkat ini", ip)
+				def = 2
+				continue
+			}
+			host = ip
+		}
+		s, err := ask("Port", strconv.Itoa(cfg.port()))
+		if err != nil {
+			return err
+		}
+		p, err := strconv.Atoi(s)
+		if err != nil || p < 1 || p > 65535 {
+			warn("Port harus angka 1–65535")
+			def = i
+			continue
+		}
+		addr := joinAddr(host, p)
+		if why := checkAddr(addr, current); why != "" {
+			warn("%s", why)
+			def = i
+			continue
+		}
+		cfg.Addr = addr
+		return nil
+	}
 }
 
 // setupPIN asks for a new PIN, or whether to change the current one.

@@ -33,6 +33,7 @@ Pemakaian:
   kenangly setup              ulangi persiapan (impor ulang, PIN, port)
   kenangly import <lokasi>    perbarui chat dari ekspor baru (.zip, folder, .txt)
   kenangly pin                ganti atau hapus PIN
+  kenangly address            ubah host & port (--host, --port)
   kenangly status             lihat pengaturan dan alamat
   kenangly service install    jalan di latar belakang & saat perangkat menyala
   kenangly service uninstall  hentikan dan hapus service
@@ -69,6 +70,8 @@ func dispatch(ctx context.Context, cmd string, args []string) error {
 	case "version", "--version":
 		fmt.Println(appName, version)
 		return nil
+	case "address":
+		return runAddress(args)
 	case "service":
 		if len(args) == 0 {
 			return errors.New("pakai `service install` atau `service uninstall`")
@@ -180,7 +183,7 @@ func runDefault(ctx context.Context, dir string) error {
 	}
 	if serviceActive() {
 		fmt.Printf("%s sudah berjalan di latar belakang.\n", bold("Kenangly"))
-		printURLs(cfg.port())
+		printURLs(cfg.Addr)
 		fmt.Println()
 		note("Perintah lain: %s help", appName)
 		return nil
@@ -194,7 +197,7 @@ func launch(ctx context.Context, dir string, cfg *Config) error {
 	if hasSystemd() {
 		if serviceInstalled() {
 			restartIfRunning()
-			printURLs(cfg.port())
+			printURLs(cfg.Addr)
 			return nil
 		}
 		fmt.Println()
@@ -225,7 +228,7 @@ func serve(ctx context.Context, dir string, cfg *Config, foreground bool) error 
 				return
 			}
 			fmt.Printf("\n%s berjalan.\n", bold("Kenangly"))
-			printURLs(cfg.port())
+			printURLs(cfg.Addr)
 			fmt.Println()
 			note("Tekan Ctrl+C untuk berhenti.")
 			fmt.Println()
@@ -249,6 +252,60 @@ func runImport(ctx context.Context, dir, path string) error {
 		return err
 	}
 	restartIfRunning()
+	return nil
+}
+
+// runAddress changes where the archive listens: with --host/--port, or by
+// asking.
+func runAddress(args []string) error {
+	fs := flag.NewFlagSet("address", flag.ContinueOnError)
+	data := fs.String("data", defaultDataDir(), "folder data")
+	hostFlag := fs.String("host", "", `alamat IP; "0.0.0.0" untuk semua jaringan, "127.0.0.1" hanya perangkat ini`)
+	portFlag := fs.Int("port", 0, "port")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	set := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
+
+	dir := expandPath(*data)
+	cfg, err := needConfig(dir)
+	if err != nil {
+		return err
+	}
+	current := cfg.Addr
+	if set["host"] || set["port"] {
+		host, port := splitAddr(cfg.Addr)
+		if set["host"] {
+			if host, err = normalizeHost(*hostFlag); err != nil {
+				return err
+			}
+		}
+		if set["port"] {
+			if *portFlag < 1 || *portFlag > 65535 {
+				return errors.New("port harus angka 1–65535")
+			}
+			port = *portFlag
+		}
+		addr := joinAddr(host, port)
+		if why := checkAddr(addr, current); why != "" {
+			return errors.New(why)
+		}
+		cfg.Addr = addr
+	} else {
+		if !interactive() {
+			return errors.New("pakai --host dan/atau --port, atau jalankan di terminal")
+		}
+		if err := askAddress(cfg, current); err != nil {
+			return err
+		}
+	}
+	if err := saveConfig(dir, cfg); err != nil {
+		return err
+	}
+	ok("Alamat disimpan: %s", describeAddr(cfg.Addr))
+	restartIfRunning()
+	printURLs(cfg.Addr)
 	return nil
 }
 
@@ -278,6 +335,8 @@ func runStatus(dir string) error {
 	fmt.Printf("%s %s\n", bold("Kenangly"), dim(version))
 	row := func(k, v string) { fmt.Printf("  %-9s %s\n", k, v) }
 	row("Data", dir)
+	row("Config", configPath(dir)+dim(" · PIN hanya disimpan sebagai hash"))
+	row("Alamat", describeAddr(cfg.Addr))
 	if db, err := sql.Open("sqlite", "file:"+dbPath(dir)+"?mode=ro"); err == nil {
 		var n int
 		var last sql.NullString
@@ -300,6 +359,6 @@ func runStatus(dir string) error {
 		svc = red("terpasang tapi tidak berjalan") + dim(" · journalctl -u "+appName)
 	}
 	row("Service", svc)
-	printURLs(cfg.port())
+	printURLs(cfg.Addr)
 	return nil
 }

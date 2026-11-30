@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"context"
 	"database/sql"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -227,5 +228,42 @@ func TestFormat(t *testing.T) {
 		if got := humanDuration(d); got != want {
 			t.Errorf("humanDuration(%v) = %q", d, got)
 		}
+	}
+}
+
+func TestAddress(t *testing.T) {
+	for in, want := range map[string]string{"": "", "0.0.0.0": "", "::": "", "semua": "", "localhost": "127.0.0.1", "192.168.1.20": "192.168.1.20", "[::1]": "::1"} {
+		if got, err := normalizeHost(in); err != nil || got != want {
+			t.Errorf("normalizeHost(%q) = %q %v", in, got, err)
+		}
+	}
+	if _, err := normalizeHost("rumah"); err == nil {
+		t.Error("hostname accepted")
+	}
+	for addr, want := range map[string]struct {
+		host string
+		port int
+	}{":8080": {"", 8080}, "127.0.0.1:9000": {"127.0.0.1", 9000}, "[::1]:7000": {"::1", 7000}, "rusak": {"", defaultPort}} {
+		if h, p := splitAddr(addr); h != want.host || p != want.port {
+			t.Errorf("splitAddr(%q) = %q %d", addr, h, p)
+		}
+	}
+	if joinAddr("", 8080) != ":8080" || joinAddr("::1", 7000) != "[::1]:7000" {
+		t.Error("joinAddr")
+	}
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	if why := checkAddr(ln.Addr().String(), ""); !strings.Contains(why, "dipakai") {
+		t.Errorf("busy port: %q", why)
+	}
+	if why := checkAddr("203.0.113.7:8080", ""); !strings.Contains(why, "bukan milik") {
+		t.Errorf("foreign address: %q", why)
+	}
+	if why := checkAddr("127.0.0.1:0", ""); why != "" {
+		t.Errorf("free address: %q", why)
 	}
 }
