@@ -1,4 +1,5 @@
-# Optional local settings, e.g. CHAT_MEDIA_ROOT=/path/to/media (git-ignored).
+# Optional local settings (git-ignored), e.g. CHAT_MEDIA_ROOT=/path/to/media,
+# or CHAT_ADDR=127.0.0.1:8081 when another app already uses port 8080.
 -include .env.local
 export
 
@@ -6,6 +7,11 @@ TXT   ?= chat-exported.txt
 DB    ?= data/chat.db
 MEDIA ?= $(CHAT_MEDIA_ROOT)
 WEBUI := api/internal/webui/dist
+
+# Windows only runs binaries with an .exe suffix; go build -o doesn't add it.
+ifeq ($(OS),Windows_NT)
+EXE := .exe
+endif
 
 .PHONY: import link-media dev api web-install web-build build dist desktop desktop-dev test
 
@@ -32,8 +38,8 @@ web-build: web-install
 	touch $(WEBUI)/.gitkeep
 
 build: web-build            ## single binaries in bin/, web UI embedded in chat-api
-	go build -o bin/chat-import ./importer/cmd/chat-import
-	go build -o bin/chat-api ./api/cmd/chat-api
+	go build -o bin/chat-import$(EXE) ./importer/cmd/chat-import
+	go build -o bin/chat-api$(EXE) ./api/cmd/chat-api
 
 # kenangly: one self-installing binary per platform, for a home server or
 # STB. Copy it over and run it; the first run sets everything up.
