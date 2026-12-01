@@ -5,7 +5,6 @@ package parser
 import (
 	"bufio"
 	"bytes"
-	"fmt"
 	"io"
 	"regexp"
 	"strings"
@@ -55,7 +54,7 @@ const (
 )
 
 // The header styles WhatsApp writes, depending on the phone's language. One
-// export uses one style throughout, so the first header decides it: a line
+// export uses one style throughout, so the first line decides it: a line
 // inside a message that happens to look like the other style stays text.
 var headerStyles = []*regexp.Regexp{
 	regexp.MustCompile(`^(\d{2}/\d{2}/\d{2}), (\d{2}):(\d{2}) - (.*)$`), // English: "DD/MM/YY, HH:MM - rest"
@@ -64,7 +63,7 @@ var headerStyles = []*regexp.Regexp{
 
 // lrm is the invisible left-to-right mark some exports put before names,
 // attachment files and system lines.
-const lrm = "‎"
+const lrm = "\u200e"
 
 const timeLayout = "02/01/06 15:04"
 
@@ -79,100 +78,61 @@ type Options struct {
 }
 
 // Parse reads the whole export and calls fn for every message, in file order.
+//
+// A message starts at a header line ("date time - Name: text"). A line inside
+// a message can look the same, so header-shaped lines that don't fit the chat
+// (see findHeaders) stay part of the message they're in.
 func Parse(r io.Reader, opts Options, fn func(Message) error) error {
 	loc := opts.Location
 	if loc == nil {
 		loc = time.UTC
 	}
 
+	lines, err := readLines(r)
+	if err != nil || len(lines) == 0 {
+		return err
+	}
+	lines[0] = strings.TrimPrefix(lines[0], "\ufeff")
+
+	heads, err := findHeaders(lines, loc)
+	if err != nil {
+		return err
+	}
+
+	for n, h := range heads {
+		end := len(lines)
+		if n+1 < len(heads) {
+			end = heads[n+1].line
+		}
+		m := Message{Seq: n + 1, SentAt: h.at, Raw: strings.Join(lines[h.line:end], "\n")}
+		first := h.rest
+		if h.hasSender {
+			m.Sender, first = h.sender, h.body
+		} else {
+			m.Type = TypeSystem
+		}
+		body := []string{normalize(first)}
+		for _, l := range lines[h.line+1 : end] {
+			body = append(body, normalize(l))
+		}
+		classify(&m, strings.Join(body, "\n"), opts)
+		if err := fn(m); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// readLines reads the export, split on '\n' only.
+func readLines(r io.Reader) ([]string, error) {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 64*1024), 16*1024*1024)
 	sc.Split(scanLF)
-
-	var (
-		cur     *Message
-		bodyBuf []string
-		rawBuf  []string
-		seq     int
-		lineNo  int
-		header  *regexp.Regexp // the export's header style, once known
-	)
-
-	match := func(line string) []string {
-		if header != nil {
-			return header.FindStringSubmatch(line)
-		}
-		for _, re := range headerStyles {
-			if m := re.FindStringSubmatch(line); m != nil {
-				header = re
-				return m
-			}
-		}
-		return nil
-	}
-
-	flush := func() error {
-		if cur == nil {
-			return nil
-		}
-		cur.Raw = strings.Join(rawBuf, "\n")
-		classify(cur, strings.Join(bodyBuf, "\n"), opts)
-		err := fn(*cur)
-		cur, bodyBuf, rawBuf = nil, nil, nil
-		return err
-	}
-
+	var lines []string
 	for sc.Scan() {
-		lineNo++
-		line := sc.Text()
-		if lineNo == 1 {
-			line = strings.TrimPrefix(line, "\ufeff")
-		}
-
-		m := match(line)
-		var ts time.Time
-		if m != nil {
-			stamp := m[1] + " " + m[2] + ":" + m[3]
-			var err error
-			if ts, err = time.ParseInLocation(timeLayout, stamp, loc); err != nil {
-				if cur == nil {
-					return fmt.Errorf("line %d: bad timestamp %q: %w", lineNo, stamp, err)
-				}
-				// No real date ("45/13/24 25.61 - …"): part of the message.
-				m = nil
-			}
-		}
-		if m == nil {
-			if cur == nil {
-				return fmt.Errorf("line %d: continuation line before first message", lineNo)
-			}
-			bodyBuf = append(bodyBuf, normalize(line))
-			rawBuf = append(rawBuf, line)
-			continue
-		}
-
-		if err := flush(); err != nil {
-			return err
-		}
-
-		seq++
-		cur = &Message{Seq: seq, SentAt: ts}
-		rawBuf = []string{line}
-
-		// Raw keeps the marks; the sender and system patterns must not see them.
-		rest := strings.ReplaceAll(m[4], lrm, "")
-		if sender, body, ok := splitSender(rest); ok {
-			cur.Sender = sender
-			bodyBuf = []string{normalize(body)}
-		} else {
-			cur.Type = TypeSystem
-			bodyBuf = []string{normalize(rest)}
-		}
+		lines = append(lines, sc.Text())
 	}
-	if err := sc.Err(); err != nil {
-		return err
-	}
-	return flush()
+	return lines, sc.Err()
 }
 
 // splitSender separates "Name: body". System lines are recognised first so a
