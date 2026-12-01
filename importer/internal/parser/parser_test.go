@@ -173,3 +173,58 @@ func TestParseIndonesian(t *testing.T) {
 		t.Errorf("raw = %q", msgs[9].Raw)
 	}
 }
+
+// Lines inside a message that look like a header must stay in the message.
+func TestParseHeaderLookalikes(t *testing.T) {
+	t.Run("Indonesian-looking line in an English export", func(t *testing.T) {
+		msgs := parseAll(t, "08/10/24, 21:18 - Alice: jadwal besok:\n25/12/24 19.00 - makan malam\n08/10/24, 21:19 - Bob: oke\n")
+		checkMessages(t, msgs, []want{
+			{"Alice", TypeText, "jadwal besok:\n25/12/24 19.00 - makan malam", "", "", ""},
+			{"Bob", TypeText, "oke", "", "", ""},
+		})
+	})
+
+	t.Run("English-looking line in an Indonesian export", func(t *testing.T) {
+		msgs := parseAll(t, "15/10/26 00.57 - Pesan dan telepon terenkripsi secara end-to-end.\n15/10/26 05.38 - Alice: catatan\n08/10/24, 21:18 - rapat\n")
+		checkMessages(t, msgs, []want{
+			{"", TypeSystem, "Pesan dan telepon terenkripsi secara end-to-end.", "", "unknown", ""},
+			{"Alice", TypeText, "catatan\n08/10/24, 21:18 - rapat", "", "", ""},
+		})
+	})
+
+	t.Run("impossible date inside a message", func(t *testing.T) {
+		msgs := parseAll(t, "15/10/26 05.38 - Alice: skor\n45/13/24 25.61 - seri\n")
+		checkMessages(t, msgs, []want{
+			{"Alice", TypeText, "skor\n45/13/24 25.61 - seri", "", "", ""},
+		})
+	})
+
+	t.Run("impossible date on the first line", func(t *testing.T) {
+		err := Parse(strings.NewReader("45/13/24 25.61 - Alice: halo\n"), Options{}, func(Message) error { return nil })
+		if err == nil {
+			t.Fatal("want an error")
+		}
+	})
+}
+
+// A text that ends like a system line is still the sender's text.
+func TestParseSystemLookalikes(t *testing.T) {
+	msgs := parseAll(t, "25/04/24 18.39 - Bob: kok kamu menyematkan pesan\n25/04/24 18.40 - Alice: guess who pinned a message\n")
+	checkMessages(t, msgs, []want{
+		{"Bob", TypeText, "kok kamu menyematkan pesan", "", "", ""},
+		{"Alice", TypeText, "guess who pinned a message", "", "", ""},
+	})
+}
+
+// A left-to-right mark before a name doesn't make a second person.
+func TestParseMarkBeforeSender(t *testing.T) {
+	line := "25/04/24 18.39 - ‎Bob: halo"
+	msgs := parseAll(t, line+"\n25/04/24 18.40 - ‎Anda memblokir kontak ini.\n")
+	checkMessages(t, msgs, []want{
+		{"Bob", TypeText, "halo", "", "", ""},
+		{"", TypeSystem, "Anda memblokir kontak ini.", "", "blocked", "Alice"},
+	})
+	if msgs[0].Raw != line {
+		t.Errorf("raw = %q", msgs[0].Raw)
+	}
+}

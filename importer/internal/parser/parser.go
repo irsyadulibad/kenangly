@@ -54,8 +54,17 @@ const (
 	TypeUnknown      = "unknown"
 )
 
-// "DD/MM/YY, HH:MM - rest" (English) or "DD/MM/YY HH.MM - rest" (Indonesian)
-var headerRe = regexp.MustCompile(`^(\d{2}/\d{2}/\d{2}),? (\d{2})[:.](\d{2}) - (.*)$`)
+// The header styles WhatsApp writes, depending on the phone's language. One
+// export uses one style throughout, so the first header decides it: a line
+// inside a message that happens to look like the other style stays text.
+var headerStyles = []*regexp.Regexp{
+	regexp.MustCompile(`^(\d{2}/\d{2}/\d{2}), (\d{2}):(\d{2}) - (.*)$`), // English: "DD/MM/YY, HH:MM - rest"
+	regexp.MustCompile(`^(\d{2}/\d{2}/\d{2}) (\d{2})\.(\d{2}) - (.*)$`), // Indonesian: "DD/MM/YY HH.MM - rest"
+}
+
+// lrm is the invisible left-to-right mark some exports put before names,
+// attachment files and system lines.
+const lrm = "‎"
 
 const timeLayout = "02/01/06 15:04"
 
@@ -86,7 +95,21 @@ func Parse(r io.Reader, opts Options, fn func(Message) error) error {
 		rawBuf  []string
 		seq     int
 		lineNo  int
+		header  *regexp.Regexp // the export's header style, once known
 	)
+
+	match := func(line string) []string {
+		if header != nil {
+			return header.FindStringSubmatch(line)
+		}
+		for _, re := range headerStyles {
+			if m := re.FindStringSubmatch(line); m != nil {
+				header = re
+				return m
+			}
+		}
+		return nil
+	}
 
 	flush := func() error {
 		if cur == nil {
@@ -106,7 +129,19 @@ func Parse(r io.Reader, opts Options, fn func(Message) error) error {
 			line = strings.TrimPrefix(line, "\ufeff")
 		}
 
-		m := headerRe.FindStringSubmatch(line)
+		m := match(line)
+		var ts time.Time
+		if m != nil {
+			stamp := m[1] + " " + m[2] + ":" + m[3]
+			var err error
+			if ts, err = time.ParseInLocation(timeLayout, stamp, loc); err != nil {
+				if cur == nil {
+					return fmt.Errorf("line %d: bad timestamp %q: %w", lineNo, stamp, err)
+				}
+				// No real date ("45/13/24 25.61 - …"): part of the message.
+				m = nil
+			}
+		}
 		if m == nil {
 			if cur == nil {
 				return fmt.Errorf("line %d: continuation line before first message", lineNo)
@@ -120,17 +155,12 @@ func Parse(r io.Reader, opts Options, fn func(Message) error) error {
 			return err
 		}
 
-		stamp := m[1] + " " + m[2] + ":" + m[3]
-		ts, err := time.ParseInLocation(timeLayout, stamp, loc)
-		if err != nil {
-			return fmt.Errorf("line %d: bad timestamp %q: %w", lineNo, stamp, err)
-		}
-
 		seq++
 		cur = &Message{Seq: seq, SentAt: ts}
 		rawBuf = []string{line}
 
-		rest := m[4]
+		// Raw keeps the marks; the sender and system patterns must not see them.
+		rest := strings.ReplaceAll(m[4], lrm, "")
 		if sender, body, ok := splitSender(rest); ok {
 			cur.Sender = sender
 			bodyBuf = []string{normalize(body)}
@@ -167,7 +197,7 @@ func splitSender(rest string) (sender, body string, ok bool) {
 // attachment names and system lines.
 func normalize(s string) string {
 	s = strings.ReplaceAll(s, "\r", "\n")
-	s = strings.ReplaceAll(s, "\u200e", "")
+	s = strings.ReplaceAll(s, lrm, "")
 	return strings.ReplaceAll(s, "\u202f", " ")
 }
 
