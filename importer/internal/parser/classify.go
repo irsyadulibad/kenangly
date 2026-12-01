@@ -34,13 +34,13 @@ type systemMatcher struct {
 var systemMatchers = []systemMatcher{
 	{regexp.MustCompile(`^You blocked this person\.`), "blocked", 0},
 	{regexp.MustCompile(`^You unblocked this person\.`), "unblocked", 0},
-	{regexp.MustCompile(`^(.+) pinned a message$`), "pinned", 1},
+	{regexp.MustCompile(`^([^:]+) pinned a message$`), "pinned", 1},
 	{regexp.MustCompile(`^Your security code with (.+) changed\.`), "security_code_changed", -1},
 	{regexp.MustCompile(`^Only messages that mention .*@AI`), "meta_ai_notice", -1},
 
 	{regexp.MustCompile(`^Anda memblokir kontak ini\.`), "blocked", 0},
 	{regexp.MustCompile(`^Anda membuka blokir kontak ini\.`), "unblocked", 0},
-	{regexp.MustCompile(`^(.+) menyematkan pesan$`), "pinned", 1},
+	{regexp.MustCompile(`^([^:]+) menyematkan pesan$`), "pinned", 1},
 	{regexp.MustCompile(`^Kode keamanan Anda dengan (.+) telah berubah\.`), "security_code_changed", -1},
 }
 
